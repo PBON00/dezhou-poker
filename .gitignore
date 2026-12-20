@@ -1,0 +1,15 @@
+node_modules/
+data/
+*.db
+*.log
+.env
+outputs/
+orders/
+WORKER-LOG.md
+worker_call.py
+extract.py
+test-shots*/
+backup-*/
+PLAN.md
+TODO-后续优化.md
+.DS_Store

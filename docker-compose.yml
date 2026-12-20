@@ -1,0 +1,25 @@
+services:
+  poker-friends:
+    build: .
+    container_name: poker-friends
+    ports:
+      - "18089:18089"
+    volumes:
+      - ./data:/data
+    environment:
+      PORT: "18089"
+      DB_PATH: "/data/poker.db"
+    restart: unless-stopped
+
+# Docker 主机部署说明:
+# 1) 部署目录: ~/poker-friends/ (任意 Docker 主机目录均可)
+#    本项目文件 (Dockerfile / docker-compose.yml / app/) 放在该目录下,
+#    data/ 子目录已建, ./data 映射到容器内 /data,
+#    SQLite 数据库在 ./data/poker.db, 首次启动时会自动创建, 请勿删除该目录。
+# 2) 在 Docker 主机上打开该项目目录, 或用 SSH 进入该目录执行:
+#      docker compose up -d --build
+# 3) 端口: 宿主机 18089 映射容器 18089, 不变 (避开 18080/18081/18088)。
+#    改端口时同时改 ports 左边 (宿主机端口)、右边与 environment.PORT (容器内端口),
+#    并在 README-部署说明.md / 隧道配置里同步。
+# 4) 隧道说明: cloudflared 以 host 网络模式运行,
+#    poker 子域名占位 <poker.example.com> 指向 http://127.0.0.1:18089。
