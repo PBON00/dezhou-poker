@@ -29,7 +29,7 @@
 #### 开局简单
 
 - **昵称 + PIN 登录**：首次输入自动建号，之后用相同昵称 + PIN 登录同一账号，战绩与历史记录保留；浏览器本地保存 token，断线重连自动恢复。
-- **邀请码进房**：房主建房得到一个 6 位邀请码，朋友只输入邀请码即可加入，无需房间密码；界面上的复制按钮只复制这 6 位码，发给朋友即可。
+- **邀请码进房**：房主建房得到一个 6 位数字邀请码，朋友只输入邀请码即可加入，无需房间密码；界面上的复制按钮只复制这 6 位数字，发给朋友即可。
 - **最多 8 人**：标准 8 人桌，朋友少时机器人可补位陪练。
 - **改得动默认值**：房主建房时可调整每人筹码、大小盲注与行动时间。
 
@@ -93,7 +93,7 @@ node app/server.js
 ### 玩法步骤
 
 1. **登录**：输入昵称并设置 PIN，首次会自动创建账号；下次用相同昵称 + PIN 登录即可恢复战绩。
-2. **建房或进房**：房主创建房间（可在此修改筹码、盲注、行动时间），得到 6 位邀请码；朋友在大厅输入邀请码加入。
+2. **建房或进房**：房主创建房间（可在此修改筹码、盲注、行动时间），得到 6 位数字邀请码；朋友在大厅输入邀请码加入。
 3. **发牌开局**：人齐即可开打（机器人可补位）。每手开始前系统公布 seed 承诺哈希。
 4. **下注四轮**：翻牌前、翻牌、转牌、河牌依次下注，可用快捷下注或预选操作；行动时间为 30 秒（可选 10 / 15 / 20 / 30 / 60 秒）。
 5. **摊牌与结算**：摊牌时全员底牌公开，弹窗展示排名、每人底牌与牌型、净输赢，并高亮赢家最佳五张；10 秒后自动下一手，或点按钮继续。
@@ -146,7 +146,7 @@ node app/server.js
 ### 常见问题（FAQ）
 
 **Q：朋友怎么加入我的房间？**
-A：你建房后把 6 位邀请码发给朋友（界面上的复制按钮只复制这 6 位码），朋友打开页面登录后在大厅输入邀请码即可加入。没有房间密码这一说，邀请码就是入场凭证，请只发给你认识的人。
+A：你建房后把 6 位数字邀请码发给朋友（界面上的复制按钮只复制这 6 位数字），朋友打开页面登录后在大厅输入邀请码即可加入。没有房间密码这一说，邀请码就是入场凭证，请只发给你认识的人。
 
 **Q：筹码输光了怎么办？**
 A：牌局进行中不能补码，输光后只能坐出观战。如果全桌都想继续，房主可以点击「重置本场」，全员恢复为建房时的等额筹码，本场结算清零。
@@ -235,7 +235,7 @@ A self-hosted, friends-play Texas Hold'em poker web app: open it in a browser an
 #### Quick to start
 
 - **Nickname + PIN login**: first login auto-creates your account; the same nickname + PIN always maps to the same account with stats preserved. A local token in the browser enables reconnect after a disconnect.
-- **Code-only rooms**: the host creates a room and gets a 6-character invite code; friends join by entering only that code — no room password. The copy button copies just the 6-character code.
+- **Code-only rooms**: the host creates a room and gets a 6-digit invite code; friends join by entering only that code — no room password. The copy button copies just the 6-digit code.
 - **Up to 8 players**: a standard 8-handed table; bots can fill empty seats.
 - **Custom defaults at creation**: the host can change starting chips, blinds, and action time when creating a room.
 
@@ -299,7 +299,7 @@ Then open <http://localhost:18089>.
 ### How to Play
 
 1. **Log in**: enter a nickname and PIN — an account is created automatically on first login; reuse the same nickname + PIN to restore your stats.
-2. **Create or join a room**: the host creates a room (optionally changing chips, blinds, and action time) and shares the 6-character invite code; friends enter the code in the lobby to join.
+2. **Create or join a room**: the host creates a room (optionally changing chips, blinds, and action time) and shares the 6-digit invite code; friends enter the code in the lobby to join.
 3. **Deal**: play once your friends (or bots) are seated. A seed-commitment hash is published before every hand.
 4. **Bet four rounds**: preflop, flop, turn, river — with quick bets and pre-actions. The action clock defaults to 30 seconds (10 / 15 / 20 / 30 / 60 selectable).
 5. **Showdown & settlement**: all hole cards are revealed; the settlement dialog shows rankings, cards, hand names, and net results, highlighting the winner's best five cards. The next hand starts automatically after 10 seconds, or tap the button to continue immediately.
@@ -352,7 +352,7 @@ Rooms live in server memory only — never in the database:
 ### FAQ
 
 **Q: How do my friends join my room?**
-A: Share the 6-character invite code you get on room creation (the copy button copies only those 6 characters). Friends log in and enter the code in the lobby. There is no room password — the code is the key, so only share it with people you know.
+A: Share the 6-digit invite code you get on room creation (the copy button copies only those 6 characters). Friends log in and enter the code in the lobby. There is no room password — the code is the key, so only share it with people you know.
 
 **Q: I busted out. What now?**
 A: Top-ups are not allowed mid-hand, so you spectate. If everyone wants to keep playing, the host can press "Reset this session" to restore equal chips for all and clear the session score.

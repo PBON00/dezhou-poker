@@ -463,7 +463,7 @@ tr.meRow .standNet{font-size:26px!important}
   <div class="box">
     <div style="font-weight:700;color:var(--acc);font-size:20px;line-height:1.45">加入房间</div>
     <label>邀请码</label>
-    <input id="joinCode" placeholder="输入邀请码" style="text-transform:uppercase">
+    <input id="joinCode" placeholder="输入6位数字邀请码" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code">
     <div style="height:10px"></div>
     <button id="joinBtn" style="width:100%;min-height:50px;font-size:15px">加入房间</button>
     <div class="row" style="margin-top:10px">
@@ -603,7 +603,7 @@ tr.meRow .standNet{font-size:26px!important}
     <ol>
       <li>输入昵称 + PIN：首次自动建号，PIN 要记住，下次用同一昵称 + PIN 登录。</li>
       <li>房主进大厅建房：默认小盲 2,500 / 大盲 5,000 / 每人 500,000 筹码（100 个大盲），房主可改；另设行动时间（10/15/20/30/60 秒）。建房后生成邀请码。</li>
-      <li>把邀请码发朋友；朋友登录后输入邀请码直接进房。牌桌顶部常驻邀请码，点「复制邀请码」只复制6位邀请码发朋友。</li>
+      <li>把邀请码发朋友；朋友登录后输入邀请码直接进房。牌桌顶部常驻邀请码，点「复制邀请码」只复制6位数字邀请码发朋友。</li>
       <li>房主点「开始牌局」。最多 8 人，自己永远在正下方（座位 0）。</li>
     </ol>
     <h2>2. 筹码规则</h2>
@@ -1391,8 +1391,8 @@ function copyText(txt,msg){
 }
 function fallbackCopy(txt){const ta=document.createElement("textarea");ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand("copy")}catch(e){}ta.remove()}
 function copyInvite(){
-  const code=String($("roomCode").dataset.code||$("roomCode").textContent||"").trim().toUpperCase();
-  if(!/^[A-Z0-9]{6}$/.test(code)){toast("邀请码未生成，请稍后再试",true);return}
+  const code=String($("roomCode").dataset.code||$("roomCode").textContent||"").trim();
+  if(!/^\d{6}$/.test(code)){toast("邀请码未生成，请稍后再试",true);return}
   copyText(code,"邀请码已复制");
 }
 function updateTimers(){
@@ -1448,7 +1448,7 @@ $("createBtn").addEventListener("click",()=>{
   send({type:"createRoom",smallBlind:Number($("smallBlind").value)||2500,bigBlind:Number($("bigBlind").value)||5000,startChips:Number($("startChips").value)||500000,actionSeconds:Number($("actionSeconds").value)||30});
 });
 $("joinBtn").addEventListener("click",()=>{
-  const code=$("joinCode").value.trim().toUpperCase();if(!code){toast("请输入邀请码",true);return}
+  const code=$("joinCode").value.trim();if(!/^\d{6}$/.test(code)){toast("请输入6位数字邀请码",true);return}
   send({type:"joinRoom",code:code});
 });
 $("leaveBtn").addEventListener("click",()=>{if(confirm("离开房间？"))send({type:"leaveRoom"})});

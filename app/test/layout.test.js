@@ -342,13 +342,13 @@ assert(/animOff/.test(_animHtml89), 'body.animOff / animOff must exist');
   // --- 邀请码：只复制6位 ---
   assert(html.includes('id="copyInviteBtn"') && html.includes('复制邀请码') && html.includes('点击复制邀请码'), 'copy invite UI must exist');
   assert(html.includes('输入邀请码') && html.includes('邀请码已复制'), 'missing 输入邀请码/邀请码已复制');
-  assert(/只复制[^。\n]{0,16}6\s*位\s*邀请码/.test(html), 'tutorial must state 只复制6位邀请码');
+  assert(/只复制[^。\n]{0,16}6\s*位\s*数字\s*邀请码/.test(html), 'tutorial must state 只复制6位数字邀请码');
   const copyInviteBody = extractFnBody(html, /function\s+copyInvite\b/);
   for (const f of ['location.origin', 'http', '德州扑克开局啦', '打开链接', '直接进房']) assert(!copyInviteBody.includes(f), 'copyInvite must not contain "' + f + '" (只复制6位)');
   assert(copyInviteBody.includes('邀请码已复制'), 'copyInvite toast must be 邀请码已复制');
   assert(/copyText\(\s*code\s*,/.test(copyInviteBody), 'copyInvite must copyText(code,...) only the code variable');
   assert(!/copyText\([^)]*\+/.test(copyInviteBody), 'copyInvite copyText arg must have no concatenation');
-  assert(/\{6\}/.test(copyInviteBody) && /A-Z0-9/.test(copyInviteBody), 'copyInvite must validate 6-char code');
+  assert(/\\d\{6\}/.test(copyInviteBody), 'copyInvite must validate 6-digit code');
   assert(!html.includes('createPw') && !html.includes('joinPw') && !html.includes('房间密码'), 'old password room must be removed');
   assert(html.split('玩法说明').length - 1 === 1, '玩法说明 title exactly once');
   const topbarCodeBody = firstRuleBody(html, /\.topbar\s+\.code/);

@@ -776,9 +776,8 @@ function removeSeatFromRoom(room, seatIndex, clientToNotify) {
   pushRoomState(room);
 }
 function generateRoomCode(exclude) {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   for (let tries = 0; tries < 1000; tries++) {
-    let code = ''; for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    const code = String(100000 + Math.floor(Math.random() * 900000));
     pruneDestroyedCodes();
     if (!rooms.has(code) && code !== exclude && !destroyedCodes.has(code)) return code;
   }
@@ -1227,8 +1226,8 @@ function doJoinRoom(client, msg) {
     }
     sendError(client, '已在房间中，请先离开'); return;
   }
-  const code = typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : '';
-  if (!code || code.length !== 6) { sendError(client, '邀请码不合法'); return; }
+  const code = typeof msg.code === 'string' ? msg.code.trim() : '';
+  if (!/^\d{6}$/.test(code)) { sendError(client, '邀请码不合法'); return; }
   const room = rooms.get(code);
   if (!room) { sendError(client, '邀请码错误，房间不存在'); return; }
   const existing = findSeatByNickname(room, client.nickname);
