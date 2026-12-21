@@ -431,6 +431,11 @@ assert(serverSrc.includes('DB_RETENTION_DAYS'), 'DB_RETENTION_DAYS on server');
 assert(serverSrc.includes('TOKEN_TTL_MS'), 'TOKEN_TTL_MS on server');
 assert(serverSrc.includes('SIGTERM'), 'SIGTERM on server');
 assert(serverSrc.includes('writableLength'), 'writableLength on server');
+assert(html.includes('panelClose'), 'drawer panelClose button');
+assert(/@media\(max-height:500px\) and \(orientation:landscape\)/.test(html), 'landscape short layout');
+assert(html.includes('isWideLayout'), 'isWideLayout drawer logic');
+assert(/rel="icon"/.test(html), 'inline favicon');
+assert(html.includes('#toasts{top:64px}'), 'toast below topbar');
   console.log('LAYOUT_ALL_PASS');
 }
 try { main(); } catch (err) { console.error('LAYOUT_FAIL: ' + (err && err.message ? err.message : err)); throw err; }
