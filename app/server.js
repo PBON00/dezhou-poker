@@ -50,14 +50,6 @@ const MAX_ROOMS = (() => { const v = parseInt(process.env.MAX_ROOMS || '200', 10
 const TOKEN_TTL_MS = (() => { const v = parseInt(process.env.TOKEN_TTL_MS || String(30 * 24 * 60 * 60 * 1000), 10); return Number.isFinite(v) && v > 0 ? v : 30 * 24 * 60 * 60 * 1000; })();
 const DB_RETENTION_DAYS = (() => { const v = parseInt(process.env.DB_RETENTION_DAYS || '90', 10); return Number.isFinite(v) && v >= 0 ? v : 90; })();
 const DB_CLEANUP_MS = (() => { const v = parseInt(process.env.DB_CLEANUP_MS || String(6 * 60 * 60 * 1000), 10); return Number.isFinite(v) && v > 0 ? v : 6 * 60 * 60 * 1000; })();
-const BOT_AI_API_KEY = process.env.BOT_AI_API_KEY || '';
-const BOT_AI_BASE_URL = (process.env.BOT_AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-const BOT_AI_MODEL = process.env.BOT_AI_MODEL || 'muse-ember-1.1';
-const BOT_AI_TIMEOUT_MS = (() => { const v = parseInt(process.env.BOT_AI_TIMEOUT_MS || '9000', 10); return Number.isFinite(v) && v > 0 ? v : 9000; })();
-const BOT_AI_EXPIRES_AT = (() => { const v = process.env.BOT_AI_EXPIRES_AT || ''; const t = v ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : null; })();
-function botAiExpired() { return BOT_AI_EXPIRES_AT !== null && now() >= BOT_AI_EXPIRES_AT; }
-function botAiAvailable() { return !!BOT_AI_API_KEY && !botAiExpired(); }
-const BOT_AI_AVAILABLE = !!BOT_AI_API_KEY;
 const MAX_CLIENTS = (() => { const v = parseInt(process.env.MAX_CLIENTS || '500', 10); return Number.isFinite(v) && v > 0 ? v : 500; })();
 const pinFails = new Map();
 const destroyedCodes = new Map();
@@ -358,7 +350,7 @@ function buildRoomState(room, viewerNick, sharedStandings) {
   const standings = sharedStandings || computeStandings(room);
   return {
     type: 'roomState',
-    room: { code: room.code, host: room.host, smallBlind: room.smallBlind, bigBlind: room.bigBlind, startChips: room.startChips, actionSeconds: room.actionSeconds || 30, botAi: !!room.botAi && botAiAvailable(), botAiAvailable: botAiAvailable(), botAiExpired: botAiExpired() },
+    room: { code: room.code, host: room.host, smallBlind: room.smallBlind, bigBlind: room.bigBlind, startChips: room.startChips, actionSeconds: room.actionSeconds || 30 },
     you: youSeat ? { nickname: youSeat.nickname, seat: youIdx, stack: youSeat.stack || 0, sessionNet: sessionNetOf(room, youSeat), sittingOut: !!youSeat.sittingOut, isHost: room.host === viewerNick, holeCards: viewerHoleCards } : null,
     seats, hand, legal,
     turnSeq: room.turnSeq || 0,
@@ -567,6 +559,14 @@ function settleHand(room) {
   }
   const holeCardsByPlayer = {};
   for (const p of (st.players || [])) holeCardsByPlayer[p.id] = (p.holeCards || []).slice();
+  const handNamesByPlayer = {};
+  for (const [name, hole] of Object.entries(holeCardsByPlayer)) {
+    try {
+      handNamesByPlayer[name] = (!hole || !hole.length) ? null
+        : (st.board && st.board.length >= 3) ? evaluate([...hole, ...st.board]).name
+        : liveHandName(hole, st.board);
+    } catch (_) { handNamesByPlayer[name] = null; }
+  }
   const summary = {
     seed, commitment,
     participants: participants.slice(),
@@ -579,7 +579,7 @@ function settleHand(room) {
     perPlayerNet: perPlayer,
     showdown: !!result.showdown,
     showdownCards,
-    holeCardsByPlayer,
+    holeCardsByPlayer, handNamesByPlayer,
     roomCode: room.code, ts: now(), smallBlind: room.smallBlind, bigBlind: room.bigBlind
   };
   try { stmtInsertHistory.run(now(), room.code, JSON.stringify(summary)); } catch (_) {}
@@ -587,7 +587,7 @@ function settleHand(room) {
     showdown: !!result.showdown, pots: result.pots || [], payouts, refunds, hands: result.hands || {},
     seed, commitment, board: (st.board || []).slice(), winners: winners.slice(),
     pot: st.pot || 0, perPlayerNet: perPlayer, participants: participants.slice(),
-    showdownCards, holeCardsByPlayer
+    showdownCards, holeCardsByPlayer, handNamesByPlayer
   };
   touchRoom(room); log('结算', room.code, 'pot', st.pot, 'winners', winners.join(','));
   applyPending(room);
@@ -682,47 +682,224 @@ function botDrawOuts(hole, board) {
   if (bestWindow === 4) outs += openEnded ? 8 : 4; // 两头顺/卡顺
   return Math.min(outs, 15);
 }
-function botEquity(room, seat) {
-  const st = room.handState; const pp = pokerPlayer(st, seat.nickname);
-  if (!pp || !pp.holeCards) return 0;
-  const hole = pp.holeCards, board = st.board || [];
-  let eq;
-  if (board.length < 3) {
-    eq = botPreflopEquity(hole);
-  } else {
+function botEquityMC(hole, board, opps, rangePct, budgetMs) {
+  const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+  if (!opps || opps <= 0) return 1;
+  let prior;
+  if (board.length < 3) prior = Math.pow(clamp(botPreflopEquity(hole), 0.01, 0.99), Math.max(1, opps * 0.85));
+  else {
     let cat = 0;
     try { cat = evaluate(hole.concat(board).slice(0, 7)).category; } catch (_) {}
-    const holeRanks = hole.map(c => c % 13 + 2);
-    const boardRanks = board.map(c => c % 13 + 2);
-    const boardMax = Math.max(...boardRanks);
-    const pairRank = holeRanks.find(r => boardRanks.includes(r));
-    const pocketPair = holeRanks[0] === holeRanks[1];
-    if (cat >= 6) eq = 0.96;
-    else if (cat === 5) eq = 0.90;
-    else if (cat === 4) eq = 0.87;
-    else if (cat === 3) eq = 0.82;
-    else if (cat === 2) eq = 0.72;
-    else if (cat === 1) {
-      if (pocketPair && holeRanks[0] > boardMax) eq = 0.66;          // 超对
-      else if (pairRank === boardMax) eq = 0.60 + Math.min(...holeRanks) / 200; // 顶对
-      else if (pairRank) eq = pairRank >= boardMax - 3 ? 0.47 : 0.38; // 中/底对
-      else if (pocketPair) eq = 0.42;                                  // 口袋对低于牌面
-      else eq = 0.34;                                                  // 牌面对子，自己没贡献
-    } else {
-      eq = 0.14 + Math.max(...holeRanks) / 100; // 高牌
-      if (holeRanks.includes(14)) eq += 0.04;
+    prior = [0.18, 0.32, 0.43, 0.56, 0.68, 0.78, 0.88, 0.94, 0.97][Math.min(8, cat)];
+  }
+  const mc = _botMonteCarlo(hole, board, opps, rangePct, budgetMs || 22);
+  if (!mc.done) return clamp(prior, 0.02, 0.98);
+  const w = clamp(mc.done / Math.max(1, mc.target), 0, 1);
+  const weight = (board.length === 0 ? 0.65 : 0.92) * w;
+  return clamp(prior * (1 - weight) + mc.equity * weight, 0.02, 0.98);
+}
+
+// ===== 蒙特卡洛胜率 + 范围推断 =====
+const _rankOf = new Uint8Array(52);
+const _suitOf = new Uint8Array(52);
+for (let c = 0; c < 52; c++) { _rankOf[c] = (c % 13) + 2; _suitOf[c] = (c / 13) | 0; }
+const _rc = new Uint8Array(15);
+const _sc = new Uint8Array(4);
+const _sm = new Int32Array(4);
+const _used = new Uint8Array(7);
+const _P5 = 759375, _P4 = 50625, _P3 = 3375, _P2 = 225, _P1 = 15;
+const _WHEEL = (1 << 14) | (1 << 5) | (1 << 4) | (1 << 3) | (1 << 2);
+
+function _straightHigh(mask) {
+  for (let h = 14; h >= 6; h--) if (((mask >> (h - 4)) & 31) === 31) return h;
+  return (mask & _WHEEL) === _WHEEL ? 5 : 0;
+}
+
+function fastScore7(cards) {
+  const n = cards.length;
+  let used = 0, rankMask = 0;
+  for (let i = 0; i < n; i++) {
+    const c = cards[i], r = _rankOf[c], s = _suitOf[c];
+    if (_rc[r] === 0) _used[used++] = r;
+    _rc[r]++; _sc[s]++; _sm[s] |= 1 << r; rankMask |= 1 << r;
+  }
+
+  let flushSuit = -1;
+  for (let s = 0; s < 4; s++) if (_sc[s] >= 5) { flushSuit = s; break; }
+
+  let score;
+  const sf = flushSuit >= 0 ? _straightHigh(_sm[flushSuit]) : 0;
+
+  if (sf > 0) {
+    score = 8 * _P5 + sf * _P4;
+  } else {
+    let quad = -1, trip1 = -1, trip2 = -1, pair1 = -1, pair2 = -1;
+    for (let r = 14; r >= 2; r--) {
+      const cnt = _rc[r];
+      if (cnt === 4) quad = r;
+      else if (cnt === 3) { if (trip1 < 0) trip1 = r; else if (trip2 < 0) trip2 = r; }
+      else if (cnt === 2) { if (pair1 < 0) pair1 = r; else if (pair2 < 0) pair2 = r; }
     }
-    const outs = botDrawOuts(hole, board);
-    if (outs && cat < 4) {
-      const perOut = board.length === 3 ? 0.038 : 0.021; // 2/4 法则粗估
-      eq = Math.min(0.88, eq + outs * perOut * (cat === 0 ? 1 : 0.55));
+
+    if (quad >= 0) {
+      let kick = 0;
+      for (let r = 14; r >= 2; r--) if (r !== quad && _rc[r] > 0) { kick = r; break; }
+      score = 7 * _P5 + quad * _P4 + kick * _P3;
+    } else if (trip1 >= 0 && (trip2 >= 0 || pair1 >= 0)) {
+      const pairRank = trip2 > pair1 ? trip2 : pair1;
+      score = 6 * _P5 + trip1 * _P4 + pairRank * _P3;
+    } else if (flushSuit >= 0) {
+      const m = _sm[flushSuit];
+      let t0 = 0, t1 = 0, t2 = 0, t3 = 0, t4 = 0, k = 0;
+      for (let r = 14; r >= 2 && k < 5; r--) if ((m >> r) & 1) {
+        if (k === 0) t0 = r; else if (k === 1) t1 = r; else if (k === 2) t2 = r; else if (k === 3) t3 = r; else t4 = r;
+        k++;
+      }
+      score = 5 * _P5 + t0 * _P4 + t1 * _P3 + t2 * _P2 + t3 * _P1 + t4;
+    } else {
+      const st = _straightHigh(rankMask);
+      if (st > 0) {
+        score = 4 * _P5 + st * _P4;
+      } else if (trip1 >= 0) {
+        let k1 = 0, k2 = 0;
+        for (let r = 14; r >= 2; r--) if (r !== trip1 && _rc[r] > 0) { if (!k1) k1 = r; else { k2 = r; break; } }
+        score = 3 * _P5 + trip1 * _P4 + k1 * _P3 + k2 * _P2;
+      } else if (pair2 >= 0) {
+        let kick = 0;
+        for (let r = 14; r >= 2; r--) if (r !== pair1 && r !== pair2 && _rc[r] > 0) { kick = r; break; }
+        score = 2 * _P5 + pair1 * _P4 + pair2 * _P3 + kick * _P2;
+      } else if (pair1 >= 0) {
+        let k1 = 0, k2 = 0, k3 = 0;
+        for (let r = 14; r >= 2; r--) if (r !== pair1 && _rc[r] > 0) {
+          if (!k1) k1 = r; else if (!k2) k2 = r; else { k3 = r; break; }
+        }
+        score = _P5 + pair1 * _P4 + k1 * _P3 + k2 * _P2 + k3 * _P1;
+      } else {
+        let t0 = 0, t1 = 0, t2 = 0, t3 = 0, t4 = 0, k = 0;
+        for (let r = 14; r >= 2 && k < 5; r--) if (_rc[r] > 0) {
+          if (k === 0) t0 = r; else if (k === 1) t1 = r; else if (k === 2) t2 = r; else if (k === 3) t3 = r; else t4 = r;
+          k++;
+        }
+        score = t0 * _P4 + t1 * _P3 + t2 * _P2 + t3 * _P1 + t4;
+      }
     }
   }
-  // 多人底池胜率折扣
-  const opps = st.players.filter(p => !p.folded && p.id !== seat.nickname).length;
-  if (opps > 1) eq = Math.pow(eq, 1 + 0.14 * (opps - 1));
-  return Math.max(0.02, Math.min(0.98, eq));
+
+  for (let i = 0; i < used; i++) _rc[_used[i]] = 0;
+  _sc[0] = _sc[1] = _sc[2] = _sc[3] = 0;
+  _sm[0] = _sm[1] = _sm[2] = _sm[3] = 0;
+  return score;
 }
+
+let _comboThrCache = null;
+function _botHoleStr01(a, b) {
+  const r1 = a % 13, r2 = b % 13, hi = Math.max(r1, r2), lo = Math.min(r1, r2);
+  const suited = Math.floor(a / 13) === Math.floor(b / 13) ? 1 : 0;
+  const gap = hi - lo;
+  let s;
+  if (r1 === r2) s = 0.78 + (hi / 12) * 0.20;
+  else s = 0.12 + (hi / 12) * 0.42 + (lo / 12) * 0.16 + suited * 0.07
+    + (gap === 1 ? 0.06 : gap === 2 ? 0.03 : gap >= 5 ? -0.05 : 0) + (hi === 12 ? 0.05 : 0);
+  return s < 0 ? 0 : s > 1 ? 1 : s;
+}
+function _botComboThreshold(rangePct) {
+  if (rangePct >= 0.99) return -1;
+  if (!_comboThrCache) {
+    const arr = new Float32Array(1326); let k = 0;
+    for (let a = 0; a < 52; a++) for (let b = a + 1; b < 52; b++) arr[k++] = _botHoleStr01(a, b);
+    _comboThrCache = arr.sort();
+  }
+  const idx = Math.max(0, Math.min(1325, Math.floor((1 - rangePct) * 1325)));
+  return _comboThrCache[idx];
+}
+const _mcRem = new Int16Array(52);
+const _mcUsed = new Uint8Array(52);
+function _botMonteCarlo(hole, board, opps, rangePct, budgetMs) {
+  const deadline = performance.now() + (budgetMs || 22);
+  const nb = board.length, needBoard = 5 - nb;
+  let n = 0;
+  for (let c = 0; c < 52; c++) {
+    if (c === hole[0] || c === hole[1] || board.includes(c)) continue;
+    _mcRem[n++] = c;
+  }
+  const thr = _botComboThreshold(rangePct == null ? 1 : rangePct);
+  const maxTry = thr < 0 ? 1 : (rangePct <= 0.12 ? 22 : 12);
+  const self = [hole[0], hole[1], ...board];
+  if (nb === 5 && opps === 1) {
+    const my = fastScore7(self);
+    let w = 0, done = 0;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      if (thr >= 0 && _botHoleStr01(_mcRem[i], _mcRem[j]) < thr) continue;
+      const sc = fastScore7([_mcRem[i], _mcRem[j], ...board]);
+      w += sc < my ? 1 : sc === my ? 0.5 : 0; done++;
+      if ((done & 127) === 0 && performance.now() > deadline) return { equity: done ? w / done : 0.5, done, target: 990 };
+    }
+    return { equity: done ? w / done : 0.5, done, target: 990 };
+  }
+  const base = nb === 0 ? 300 : nb === 3 ? 500 : nb === 4 ? 700 : 1000;
+  const target = Math.min(Math.max(80, Math.min(1000, Math.round(base / Math.sqrt(opps)))), Math.floor(4000 / (opps + 1)));
+  let acc = 0, done = 0;
+  for (let it = 0; it < target; it++) {
+    _mcUsed.fill(0);
+    _mcUsed[hole[0]] = _mcUsed[hole[1]] = 1;
+    for (const c of board) _mcUsed[c] = 1;
+    const oppHoles = [];
+    for (let o = 0; o < opps; o++) {
+      let a = -1, b = -1;
+      for (let t = 0; t < maxTry; t++) {
+        a = _mcRem[(Math.random() * n) | 0]; if (_mcUsed[a]) { a = -1; continue; }
+        b = _mcRem[(Math.random() * n) | 0]; if (b === a || _mcUsed[b]) { a = -1; continue; }
+        if (thr < 0 || _botHoleStr01(a, b) >= thr) break;
+        a = -1;
+      }
+      if (a < 0) {
+        do { a = _mcRem[(Math.random() * n) | 0]; } while (_mcUsed[a]);
+        do { b = _mcRem[(Math.random() * n) | 0]; } while (b === a || _mcUsed[b]);
+      }
+      _mcUsed[a] = _mcUsed[b] = 1;
+      oppHoles.push([a, b]);
+    }
+    const fullBoard = board.slice();
+    for (let i = 0; i < needBoard; i++) {
+      let c; do { c = _mcRem[(Math.random() * n) | 0]; } while (_mcUsed[c]);
+      _mcUsed[c] = 1; fullBoard.push(c);
+    }
+    const my = fastScore7([hole[0], hole[1], ...fullBoard]);
+    let res = 1;
+    for (const oh of oppHoles) {
+      const sc = fastScore7([oh[0], oh[1], ...fullBoard]);
+      if (sc > my) { res = 0; break; }
+      if (sc === my) res -= 0.5 / opps;
+    }
+    acc += res; done++;
+    if ((it & 31) === 31 && performance.now() > deadline) break;
+  }
+  return { equity: done ? acc / done : 0.5, done, target };
+}
+function botRangePct(st, callAmt, pot, opp, bb) {
+  const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+  let range;
+  if (!callAmt || callAmt <= 0) range = 0.72;
+  else range = 0.78 - 0.38 * Math.min(callAmt / Math.max(1, pot || 1), 2);
+  const raises = st && st.currentBet > (bb || 1) * 2 ? 1 : 0;
+  range *= Math.pow(0.82, raises);
+  if (opp && opp.known) {
+    range *= clamp(1 + (opp.agg - 0.30) * 0.5, 0.75, 1.20);
+    range *= clamp(1 - (opp.foldRate - 0.40) * 0.6, 0.70, 1.10);
+  }
+  if (st && st.phase === 'river') range *= 0.85;
+  else if (st && st.phase === 'turn') range *= 0.95;
+  return clamp(range, 0.08, 0.85);
+}
+function botPickFrac(eq, isBluff, style) {
+  const FRAC = [1 / 3, 0.5, 0.75, 1.0, 1.33];
+  let ws = eq > 0.68 && !isBluff ? [3, 3, 3, 2, 1] : (isBluff || eq < 0.35) ? [3, 3, 2, 1, 0.8] : [4, 3, 2, 1, 0.3];
+  ws = ws.map((w, i) => w * (1 + ((style && style.agg) || 1) * i * 0.18));
+  let sum = ws.reduce((a, b) => a + b, 0), r = Math.random() * sum;
+  for (let i = 0; i < ws.length; i++) { r -= ws[i]; if (r <= 0) return FRAC[i]; }
+  return 0.5;
+}
+
 function botOppProfile(room, st, selfNick) {
   const stats = room._oppStats || {};
   let agg = 0, foldRate = 0, n = 0;
@@ -743,81 +920,6 @@ const BOT_STYLE_AI = {
   balanced: { loose: 0,      agg: 1.00, bluff: 1.00, slow: 0.25 }
 };
 
-function cardText(c) {
-  const suits = ['♠', '♥', '♦', '♣'];
-  const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
-  return ranks[c % 13] + suits[Math.floor(c / 13)];
-}
-async function botActLlm(room, actor) {
-  const t0 = now();
-  const timeoutMs = Math.min(BOT_AI_TIMEOUT_MS, Math.max(1500, (room.actionSeconds || 30) * 1000 - 2500));
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const st = room.handState;
-    if (!st || !botAiAvailable()) return null;
-    const me = pokerPlayer(st, actor);
-    if (!me || me.folded || me.allIn) return null;
-    const legal = legalActions(st, actor);
-    if (!legal) return null;
-    const f = findSeatByNickname(room, actor);
-    const seat = f ? f.seat : null;
-    const style = (seat && seat.botStyle) || 'balanced';
-    const n = st.players.length;
-    const actorIdx = st.players.findIndex((p) => p.id === actor);
-    const rel = ((actorIdx - st.dealerIndex) % n + n) % n;
-    const posName = n === 2 ? (rel === 0 ? '庄家/小盲' : '大盲') : (['庄家', '小盲', '大盲', '枪口', '中位', '中位', '后位', '后位'][rel] || ('位置' + rel));
-    let equity = null;
-    try { if (seat) equity = botEquity(room, seat); } catch (_) {}
-    const others = st.players.filter((p) => p.id !== actor)
-      .map((p) => p.id + ':筹码' + p.stack + '/本轮已下' + (p.bet || 0) + '/总下' + (p.totalBet || 0) + (p.folded ? '/已弃牌' : '') + (p.allIn ? '/全下' : ''))
-      .join('；');
-    const acts = [legal.canFold && 'fold(弃牌)', legal.canCheck && 'check(让牌)',
-      legal.callAmount > 0 && ('call(跟注' + legal.callAmount + ')'),
-      legal.canRaise && ('raise(加注到' + legal.minRaiseTo + '~' + legal.maxRaiseTo + ')')].filter(Boolean).join('、');
-    const prompt = [
-      '你是德州扑克机器人，风格:' + style + '（tight紧凶/loose松凶/passive跟注站/balanced均衡）。只输出JSON，不要解释。',
-      '阶段:' + st.phase + ' 公共牌:[' + (st.board || []).map(cardText).join(' ') + ']',
-      '我的手牌:[' + (me.holeCards || []).map(cardText).join(' ') + '] 牌型:' + (liveHandName(me.holeCards, st.board || []) || '-') + ' 位置:' + posName,
-      '底池:' + st.pot + ' 当前注:' + st.currentBet + ' 需跟注:' + legal.callAmount,
-      '我:筹码' + me.stack + ' 本轮已下' + (me.bet || 0) + ' 总下' + (me.totalBet || 0),
-      '其他玩家:' + (others || '无'),
-      '合法动作:' + acts,
-      equity !== null ? '规则模型胜率粗估(仅参考):' + Number(equity).toFixed(2) : '',
-      '按风格与局势决策，诈唬/慢打适度。只返回 {"action":"fold|check|call|raise","amount":加注到总额(仅raise需要)}'
-    ].filter(Boolean).join('\n');
-    const resp = await fetch(BOT_AI_BASE_URL + '/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + BOT_AI_API_KEY },
-      body: JSON.stringify({ model: BOT_AI_MODEL, temperature: 0.7, max_tokens: 1200, reasoning_effort: 'low',
-        messages: [{ role: 'system', content: '你是德州扑克决策机器人，只输出JSON。' }, { role: 'user', content: prompt }] }),
-      signal: ctrl.signal
-    });
-    if (!resp.ok) { log('botAi失败', actor, 'HTTP', resp.status, 'ms=', now() - t0); return null; }
-    const data = await resp.json();
-    const content = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
-    if (typeof content !== 'string' || !content) { log('botAi空返回回退', actor, 'ms=', now() - t0); return null; }
-    const m = content.replace(/```(?:json)?/gi, '').match(/\{[\s\S]*\}/);
-    if (!m) { log('botAi无JSON回退', actor, 'ms=', now() - t0); return null; }
-    const parsed = JSON.parse(m[0]);
-    const action = String(parsed.action || '').toLowerCase();
-    const ok = (action === 'fold' && legal.canFold) || (action === 'check' && legal.canCheck)
-      || (action === 'call' && legal.callAmount > 0) || (action === 'raise' && legal.canRaise);
-    if (!ok) { log('botAi非法动作回退', actor, action, 'ms=', now() - t0); return null; }
-    let amount;
-    if (action === 'raise') {
-      const raw = Number(parsed.amount);
-      if (!Number.isFinite(raw)) return null;
-      amount = Math.round(Math.min(legal.maxRaiseTo, Math.max(legal.minRaiseTo, raw)));
-    }
-    const usage = data.usage || {};
-    log('botAi', room.code, actor, 'ms=', now() - t0, '入', usage.prompt_tokens, '出', usage.completion_tokens, '动作', action, amount || '');
-    return { action, amount };
-  } catch (e) {
-    log('botAi失败回退规则', actor, 'ms=', now() - t0, errMsg(e));
-    return null;
-  } finally { clearTimeout(timer); }
-}
 function botActRule(room, seq, expectedActor) {
   if (!rooms.has(room.code) || !room.handActive || !room.handState) return;
   if (seq !== undefined && seq !== null && seq !== (room.turnSeq || 0)) return;
@@ -841,9 +943,12 @@ function botActRule(room, seq, expectedActor) {
   const posRel = myIdx >= 0 ? ((myIdx - st.dealerIndex) % nP + nP) % nP : 0; // 0=庄
   const latePos = posRel === 0 || posRel >= nP - 2;
   const blindPos = posRel === 1 || posRel === 2;
-  let eq = botEquity(room, seat) + style.loose;
+  const _ppHole = (pp && pp.holeCards) || [];
+  const _opps = Math.max(1, st.players.filter(p => !p.folded && p.id !== actor).length);
+  const _oppProfile = botOppProfile(room, st, actor);
+  let eq = botEquityMC(_ppHole, st.board || [], _opps, botRangePct(st, callAmt, pot, _oppProfile, bb), 22) + style.loose;
   if (street === 0) eq += latePos ? 0.025 : blindPos ? -0.01 : -0.015;
-  const opp = botOppProfile(room, st, actor);
+  const opp = _oppProfile;
   const potOdds = callAmt > 0 ? callAmt / Math.max(1, pot + callAmt) : 0;
   const rnd = Math.random();
   let action = null, amount;
@@ -854,7 +959,7 @@ function botActRule(room, seq, expectedActor) {
       target = callAmt > bb ? Math.round((st.currentBet * (2.6 + rnd * 0.8)) / bb) * bb
                              : Math.round(bb * (2.4 + rnd * 1.1));
     } else {
-      target = Math.round((st.currentBet + frac * Math.max(pot, bb)) / bb) * bb;
+      target = Math.round((st.currentBet + botPickFrac(eq, eq < 0.35, style) * Math.max(pot, bb)) / bb) * bb;
     }
     amount = Math.max(legal.minRaiseTo, Math.min(legal.maxRaiseTo, target));
     action = 'raise';
@@ -865,17 +970,19 @@ function botActRule(room, seq, expectedActor) {
       if (legal.canRaise && eq > 0.88 && rnd < style.slow) action = 'check'; // 慢打
       else if (legal.canRaise && eq > 0.62 && rnd < 0.82 * style.agg + 0.15) raiseTo(0.5 + rnd * 0.35);
       else if (legal.canRaise && eq > 0.48 && rnd < 0.38 * style.agg) raiseTo(0.4 + rnd * 0.25);
-      else if (legal.canRaise && street >= 2 && eq < 0.30 && opp.foldRate > 0.5 && rnd < 0.10 * style.bluff) raiseTo(0.6); // 诈唬
+      else if (legal.canRaise && street >= 2 && eq < 0.30 && opp.foldRate > 0.5 && rnd < 0.10 * style.bluff / _opps) raiseTo(0.6); // 诈唬
       else if (legal.canRaise && street === 0 && latePos && eq > 0.40 && rnd < 0.55 * style.agg) raiseTo(0);
       else action = 'check';
     } else {
       // 面对下注：底池赔率 vs 胜率；对手越激进要求越高
-      const need = potOdds + 0.03 + (opp.known && opp.agg > 0.28 ? 0.05 : 0) + (street === 3 ? 0.02 : 0);
+      let need = potOdds + 0.03 + (opp.known && opp.agg > 0.28 ? 0.05 : 0) + (street === 3 ? 0.02 : 0) + (_opps > 1 ? 0.04 : 0);
+      const _outs = botDrawOuts(_ppHole, st.board || []);
+      if (_outs >= 8 && street >= 1 && street <= 2 && stackBB > 25) need *= 0.8; else if (_outs >= 4 && street >= 1 && street <= 2 && stackBB > 25) need *= 0.9;
       const bigBet = callAmt > pot * 0.9;
       if (legal.canRaise && stackBB < 16 && eq > 0.55) { amount = legal.maxRaiseTo; action = 'raise'; } // 短筹码推
       else if (legal.canRaise && eq > 0.86 && rnd >= style.slow * 0.7) raiseTo(0.65 + rnd * 0.4);
       else if (legal.canRaise && eq > 0.70 && rnd < 0.55 * style.agg) raiseTo(0.55 + rnd * 0.3);
-      else if (legal.canRaise && street >= 1 && street <= 2 && eq > 0.45 && eq < 0.62 && rnd < 0.16 * style.bluff && !bigBet) raiseTo(0.6); // 半诈唬
+      else if (legal.canRaise && street >= 1 && street <= 2 && eq > 0.45 && eq < 0.62 && rnd < 0.16 * style.bluff / Math.sqrt(_opps) && !bigBet) raiseTo(0.6); // 半诈唬
       else if (eq >= need) action = 'call';
       else if (callAmt <= bb && eq > 0.34) action = 'call'; // 便宜看牌
       else if (blindPos && street === 0 && callAmt <= bb * 2 && eq > 0.42) action = 'call'; // 盲位防守
@@ -901,19 +1008,7 @@ function botActRule(room, seq, expectedActor) {
   }
 }
 
-function botAct(room, seq, expectedActor) {
-  if (room.botAi && botAiAvailable()) {
-    botActLlm(room, expectedActor).then((r) => {
-      if (!rooms.has(room.code) || !room.handActive || !room.handState) return;
-      if (seq !== (room.turnSeq || 0) || actorNickname(room) !== expectedActor) return;
-      if (r && r.action) {
-        try { doAction(room, expectedActor, r.action, r.amount); afterAction(room); return; }
-        catch (e) { log('botAi动作执行失败回退', expectedActor, errMsg(e)); }
-      }
-      botActRule(room, seq, expectedActor);
-    }).catch(() => { try { botActRule(room, seq, expectedActor); } catch (_) {} });
-  } else botActRule(room, seq, expectedActor);
-}
+function botAct(room, seq, expectedActor) { botActRule(room, seq, expectedActor); }
 function makeSeat(nickname, isBot, stack) {
   return { nickname, isBot: !!isBot, botStyle: isBot ? botStyleForName(nickname) : null, stack, bet: 0, totalBet: 0, folded: false, allIn: false, holeCards: null, sittingOut: false, pendingSitOut: null, connected: !isBot, client: null, inHand: false, addedChips: 0, leftTaken: 0 };
 }
@@ -1187,23 +1282,13 @@ function handleMessage(client, msg) {
   if (type === 'history') { doHistory(client, msg); return; }
   if (type === 'createRoom') { doCreateRoom(client, msg); return; }
   if (type === 'joinRoom') { doJoinRoom(client, msg); return; }
-  const roomTypes = ['leaveRoom','sitOut','startHand','action','addChips','addBot','removeBot','chat','resetSession','nextHand','setBotAi'];
+  const roomTypes = ['leaveRoom','sitOut','startHand','action','addChips','addBot','removeBot','chat','resetSession','nextHand'];
   if (!roomTypes.includes(type)) { sendError(client, '未知消息类型'); return; }
   const room = client.roomCode ? rooms.get(client.roomCode) : null;
   if (!room) { sendError(client, '不在房间中'); return; }
   const meF = findSeatByNickname(room, client.nickname);
   if (!meF) { sendError(client, '不在房间中'); client.roomCode = null; return; }
   const me = meF.seat;
-  if (type === 'setBotAi') {
-    if (room.host !== client.nickname) { sendError(client, '仅房主可操作'); return; }
-    if (typeof msg.value !== 'boolean') { sendError(client, '参数不合法'); return; }
-    if (msg.value && botAiExpired()) { sendError(client, '机器人AI已到期，已自动回退规则机器人'); return; }
-    if (msg.value && !BOT_AI_AVAILABLE) { sendError(client, '服务器未配置机器人AI'); return; }
-    room.botAi = msg.value;
-    pushRoomState(room);
-    sendNoticeRoom(room, msg.value ? '房主已开启机器人大模型模式' : '房主已关闭机器人大模型模式');
-    return;
-  }
   if (type === 'chat') {
     if (typeof msg.text !== 'string') { sendError(client, '聊天内容不合法'); return; }
     const text = msg.text.trim();
@@ -1393,7 +1478,7 @@ function parseBlindParams(msg, isCreate) {
   if (!isInt(startChips) || startChips <= 0 || startChips > 100000000) throw new Error('初始筹码不合法');
   if (bigBlind < smallBlind) throw new Error('大盲注不能小于小盲注');
   if (!isInt(actionSeconds) || ![10, 15, 20, 30, 60].includes(actionSeconds)) throw new Error('行动时间不合法');
-  return { smallBlind, bigBlind, startChips, actionSeconds, botAi: !!(botAiAvailable() && msg.botAi === true) };
+  return { smallBlind, bigBlind, startChips, actionSeconds };
 }
 function doCreateRoom(client, msg) {
   if (client.roomCode && rooms.has(client.roomCode)) { sendError(client, '已在房间中，请先离开'); return; }
@@ -1403,7 +1488,7 @@ function doCreateRoom(client, msg) {
   const code = generateRoomCode(null);
   if (!code) { sendError(client, '邀请码生成失败'); return; }
   const room = {
-    code, smallBlind: params.smallBlind, bigBlind: params.bigBlind, startChips: params.startChips, actionSeconds: params.actionSeconds, botAi: !!params.botAi,
+    code, smallBlind: params.smallBlind, bigBlind: params.bigBlind, startChips: params.startChips, actionSeconds: params.actionSeconds,
     host: client.nickname, seats: Array(8).fill(null), createdAt: now(), lastActivityAt: now(),
     handState: null, handActive: false, settling: false,
     handSeed: null, commitment: null, deadlineTs: null,

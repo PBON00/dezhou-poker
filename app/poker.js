@@ -1,15 +1,17 @@
 'use strict';
 const RANK_NAMES = ['高牌', '一对', '两对', '三条', '顺子', '同花', '葫芦', '四条', '同花顺'];
 function rankLabel(r) { return r === 14 ? 'A' : r === 13 ? 'K' : r === 12 ? 'Q' : r === 11 ? 'J' : String(r); }
-// 具体牌型：一对9 / 一对K 一对9 / 三条Q / 顺子到J / 同花A高 / 葫芦：三条Q 一对9
+// 具体牌型：一对9 / 一对K 一对9 / 三条Q / 顺子7到J / 顺子A到5 / 同花A高 / 葫芦：三条Q 一对9
 function detailedHandName(category, tie) {
   const L = rankLabel;
+  const straightLow = tie[0] === 5 ? 14 : tie[0] - 4;
+  const straightRange = L(straightLow) + '到' + L(tie[0]);
   switch (category) {
-    case 8: return tie[0] === 14 ? '皇家同花顺' : '同花顺到' + L(tie[0]);
+    case 8: return tie[0] === 14 ? '皇家同花顺' : '同花顺' + straightRange;
     case 7: return '四条' + L(tie[0]);
     case 6: return '葫芦：三条' + L(tie[0]) + ' 一对' + L(tie[1]);
     case 5: return '同花' + L(tie[0]) + '高';
-    case 4: return '顺子到' + L(tie[0]);
+    case 4: return '顺子' + straightRange;
     case 3: return '三条' + L(tie[0]);
     case 2: return '一对' + L(tie[0]) + ' 一对' + L(tie[1]);
     case 1: return '一对' + L(tie[0]);

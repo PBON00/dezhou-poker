@@ -137,7 +137,7 @@ h1{font-family:'FusionPixel',var(--fontClear);font-size:32px;margin:8px 0 6px;li
 .winnerGlow{animation:winnerGlow .45s ease 2}
 .dealIn{animation:dealIn .45s ease both}
 .flipIn{animation:flipIn .4s ease both;backface-visibility:hidden}
-.flyChip{position:fixed;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#d4af37;color:#fff;font-size:11px;line-height:22px;text-align:center;pointer-events:none;z-index:90;transition:transform .55s ease,opacity .55s ease;opacity:.9;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.flyChip{position:fixed;left:0;top:0;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 50% 50%,#ffe9a8 0 26%,#d4af37 28% 60%,#9a7b1e 62% 72%,#d4af37 74% 100%);pointer-events:none;z-index:90;opacity:.9;contain:layout paint;will-change:transform,opacity;transition:transform .45s ease,opacity .45s ease}
 body.animOff .dealIn,body.animOff .flipIn,body.animOff .winnerGlow{animation:none}
 @media(prefers-reduced-motion:reduce){.dealIn,.flipIn,.winnerGlow{animation:none}}
 .banner>*{flex:0 0 auto;min-width:0}
@@ -395,7 +395,6 @@ tr.meRow .standNet{font-size:26px!important}
 @media(max-width:820px){.board .card .mid .suitIcon{width:18px;height:18px}}
 /* ===62 suit-svg:end=== */
 .panelBox,.controls,.actionBar,.myArea,.topbar{contain:layout style}
-.flyChip{will-change:transform,opacity}
 .seat.actor{will-change:transform}
 
 /* === mobile-fix:start === */
@@ -823,6 +822,19 @@ body .seat .cards .card.mini .br .suitIcon{
 @media(max-height:500px) and (orientation:landscape){#myTimerText{font-size:17px}.myTimerOuter{height:9px;margin-top:3px}}
 .controls .row{flex-wrap:wrap}
 .controls .row button{flex:1 1 auto;white-space:nowrap}
+/* card-simplify: 角标只数字，中间花色放大标准形 */
+.card .tl,.card .br{min-width:0}
+.card .mid .suitIcon{width:34px;height:34px}
+.board .card .mid .suitIcon,.banner .bestFive .card .mid .suitIcon{width:34px;height:34px}
+.card.big .mid .suitIcon{width:44px;height:44px}
+.card.mini .mid .suitIcon{width:15px;height:15px}
+.banner .pHole .card.mini .mid .suitIcon{width:14px;height:14px}
+.card .tl,.card .br{font-size:15px}
+.card.big .tl,.card.big .br{font-size:17px}
+.card.mini .tl,.card.mini .br{font-size:9px}
+@media(max-width:820px){.card .mid .suitIcon{width:26px;height:26px}.board .card .mid .suitIcon{width:28px;height:28px}.card.big .mid .suitIcon{width:38px;height:38px}.banner .bestFive .card .mid .suitIcon{width:30px;height:30px}.card .tl,.card .br{font-size:13px}}
+.banner .pHandName{flex:0 1 auto;min-width:0;white-space:nowrap;font-size:15px;line-height:1.25}
+.banner .pNet{flex:0 0 auto}
 </style>
 </head>
 <body>
@@ -884,8 +896,6 @@ body .seat .cards .card.mini .br .suitIcon{
       <option value="30" selected>行动时间 30 秒</option>
       <option value="60">行动时间 60 秒</option>
     </select>
-    <label style="display:block;margin-top:10px;font-size:14px"><input type="checkbox" id="botAiCreate" style="width:auto"> 机器人 AI 模式（大模型决策，默认关）</label>
-    <div class="hint" style="margin-top:4px">服务器未配置时自动走规则机器人；进房后房主仍可切换。</div>
     <div style="height:10px"></div>
     <button id="createBtn" class="primary" style="width:100%;min-height:50px;font-size:15px">创建并进入</button>
   </div>
@@ -933,7 +943,6 @@ body .seat .cards .card.mini .br .suitIcon{
           <button id="startBtn" class="primary hidden">开始牌局</button>
           <button id="addBotBtn" class="hidden">＋ 机器人</button>
           <button id="removeBotBtn" class="hidden">－ 机器人</button>
-          <button id="botAiBtn" class="hidden">机器人AI：关</button>
         </div>
         <div class="row" style="margin-top:8px">
           <button id="sitOutBtn" class="ghost">坐出 / 回来</button>
@@ -1115,10 +1124,10 @@ const RANKS=["2","3","4","5","6","7","8","9","10","J","Q","K","A"];
 const SUITS=["♠","♥","♦","♣"];
 /* ===62 cardSvg:start=== */
 const SUIT_PATHS=[
-  '<path fill="currentColor" d="M50 3C50 3 13 36 13 59c0 15.5 11.5 25 25 25 7.3 0 12.7-3.2 15.7-8.2-1.2 9.4-5.2 16.9-11.7 21.2h16c-6.5-4.3-10.5-11.8-11.7-21.2C49.3 80.8 54.7 84 62 84c13.5 0 25-9.5 25-25C87 36 50 3 50 3Z"/>',
-  '<path fill="currentColor" d="M50 90C20 64 7 45 7 29.5 7 15 18.5 5 32.5 5 41 5 47.4 9.6 50 17c2.6-7.4 9-12 17.5-12C81.5 5 93 15 93 29.5 93 45 80 64 50 90Z"/>',
-  '<path fill="currentColor" d="M50 2 88 50 50 98 12 50Z"/>',
-  '<path fill="currentColor" d="M50 7a17.5 17.5 0 1 1-.01 0ZM27.5 50a17.5 17.5 0 1 1-.01 0ZM72.5 50a17.5 17.5 0 1 1-.01 0Z"/><path fill="currentColor" d="M45.5 58c-.8 14-4.2 26-11.5 36h32c-7.3-10-10.7-22-11.5-36Z"/>'
+  '<path fill="currentColor" d="M50 3C44 14 12 36 12 59c0 15 11 25 24 25 6.5 0 11.5-2.8 14.5-7.2-.7 6.8-2.8 12.2-6.5 16.2h12c-3.7-4-5.8-9.4-6.5-16.2C52.5 81.2 57.5 84 64 84c13 0 24-10 24-25C88 36 56 14 50 3Z"/>',
+  '<path fill="currentColor" d="M50 91C20 65 8 47 8 30 8 16 18 6 31 6c8.5 0 15.5 4.8 19 12.5C53.5 10.8 60.5 6 69 6c13 0 23 10 23 24 0 17-12 35-42 61Z"/>',
+  '<path fill="currentColor" d="M50 4 80 50 50 96 20 50Z"/>',
+  '<path fill="currentColor" d="M31 29a19 19 0 1 0 38 0 19 19 0 1 0-38 0ZM11 53a19 19 0 1 0 38 0 19 19 0 1 0-38 0ZM52 53a19 19 0 1 0 38 0 19 19 0 1 0-38 0ZM43 60c0 13-3 24-10 33h34c-7-9-10-20-10-33Z"/>'
 ];
 function suitSVG(suitIdx){
   const p=SUIT_PATHS[suitIdx]||SUIT_PATHS[0];
@@ -1131,7 +1140,7 @@ function cardEl(c,cls){
   if(c==null){d.classList.add("empty");d.innerHTML='<div class="mid">·</div>';return d}
   const i=cardInfo(c);d.classList.add(i.red?"red":"black");
   const svg=suitSVG(i.suitIdx);
-  const corner=()=>'<span class="rank">'+esc(i.rank)+'</span>'+svg;
+  const corner=()=>'<span class="rank">'+esc(i.rank)+'</span>';
   const tl=document.createElement("div");tl.className="tl";tl.innerHTML=corner();
   const mid=document.createElement("div");mid.className="mid";mid.innerHTML=svg;
   const br=document.createElement("div");br.className="br";br.innerHTML=corner();
@@ -1167,7 +1176,9 @@ let soundOn=lsGet("px_sound")!=="0";
 let _animStored=lsGet("px_anim");let animOn=_animStored!==null?_animStored!=="0":!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 let prevCommitmentAnim=null,prevBoardLenAnim=0,prevBetsAnim={},winnerGlowNames=[],winnerGlowUntil=0,dealAnimThisRender=false;
 function applyAnimBtn(){document.body.classList.toggle("animOff",!animOn);try{const b=$("animToggleBtn");if(b)b.textContent="动效："+(animOn?"开":"关");}catch(e){}}
-function spawnFlyChip(fromEl,toEl){if(!animOn||!fromEl||!toEl)return;if(document.querySelectorAll(".flyChip").length>=24)return;try{const a=fromEl.getBoundingClientRect(),b=toEl.getBoundingClientRect();if(!a.width&&!b.width)return;const chip=document.createElement("div");chip.className="flyChip";chip.textContent="●";chip.style.left=((a.left+a.width/2))+"px";chip.style.top=((a.top+a.height/2))+"px";document.body.appendChild(chip);const dx=(b.left+b.width/2)-(a.left+a.width/2),dy=(b.top+b.height/2)-(a.top+a.height/2);requestAnimationFrame(()=>{chip.style.transform="translate("+dx+"px,"+dy+"px) scale(.6)";chip.style.opacity="0";});setTimeout(()=>chip.remove(),620);}catch(e){}}
+let flyCount=0;
+function spawnFlyChip(fromEl,toEl){if(!animOn||!fromEl||!toEl||flyCount>=8)return;try{const a=fromEl.getBoundingClientRect(),b=toEl.getBoundingClientRect();if(!a.width||!b.width)return;const ax=a.left+a.width/2-11,ay=a.top+a.height/2-11;const dx=(b.left+b.width/2)-(a.left+a.width/2),dy=(b.top+b.height/2)-(a.top+a.height/2);const chip=document.createElement("div");chip.className="flyChip";chip.style.transform="translate3d("+ax+"px,"+ay+"px,0)";document.body.appendChild(chip);flyCount++;requestAnimationFrame(()=>requestAnimationFrame(()=>{chip.style.transform="translate3d("+(ax+dx)+"px,"+(ay+dy)+"px,0) scale3d(.6,.6,1)";chip.style.opacity="0";}));setTimeout(()=>{chip.remove();flyCount=Math.max(0,flyCount-1);},480);}catch(e){}}
+function scheduleFlyChip(fromEl,toEl){if(!animOn||!fromEl||!toEl)return;const run=()=>spawnFlyChip(fromEl,toEl);if(window.requestIdleCallback)requestIdleCallback(run,{timeout:32});else requestAnimationFrame(run);}
 applyAnimBtn();
 let preAction=null,preCallBet=0,preBoardLen=0,preCommitment=0;
 let audioCtx=null,prevIsMyTurn=false;
@@ -1387,14 +1398,13 @@ function renderState(m){
   $("roomCode").textContent=room.code||"----";
   $("roomCode").dataset.code=room.code||"";
   const actSec=getActionSeconds(m);
-  $("roomInfo").textContent="盲注 "+fmt(room.smallBlind||0)+"/"+fmt(room.bigBlind||0)+" · 行动 "+actSec+" 秒"+(room.botAi?" · 机器人AI开":"");
+  $("roomInfo").textContent="盲注 "+fmt(room.smallBlind||0)+"/"+fmt(room.bigBlind||0)+" · 行动 "+actSec+" 秒";
   const isHost=typeof you.isHost==="boolean"?you.isHost:!!(room.host&&myNickname&&room.host===myNickname);
   const seatedCount=seats.filter(s=>s&&s.nickname).length;
   const eligibleCount=seats.filter(s=>s&&s.nickname&&!s.sittingOut&&!s.busted&&Number(s.stack||0)>0).length;
   $("startBtn").classList.toggle("hidden",!isHost);
   $("addBotBtn").classList.toggle("hidden",!isHost);
   $("removeBotBtn").classList.toggle("hidden",!isHost);
-  const botAiBtn=$("botAiBtn");if(botAiBtn){botAiBtn.classList.toggle("hidden",!isHost);if(room.botAiExpired){botAiBtn.textContent="机器人AI：已到期";botAiBtn.disabled=true}else if(!room.botAiAvailable){botAiBtn.textContent="机器人AI：未配置";botAiBtn.disabled=true}else{botAiBtn.textContent=room.botAi?"机器人AI：开":"机器人AI：关";botAiBtn.disabled=false}}
   const resetBtn=$("resetBtn");if(resetBtn)resetBtn.classList.toggle("hidden",!isHost);
   const showNext=!hand&&!!m.lastResult;
   const nh2=$("nextHandBtn2");if(nh2)nh2.classList.toggle("hidden",!showNext);
@@ -1440,7 +1450,7 @@ function renderState(m){
     const nickAnim=s&&s.nickname?s.nickname:"";el.dataset.nickname=nickAnim;
     if(nickAnim&&winnerGlowNames.includes(nickAnim)&&Date.now()<winnerGlowUntil)el.classList.add("winnerGlow");
     const betAnim=s&&typeof s.bet==="number"?s.bet:0;
-    if(nickAnim&&betAnim>(prevBetsAnim[nickAnim]||0)){prevBetsAnim[nickAnim]=betAnim;setTimeout(()=>{try{spawnFlyChip(el,$("potText"))}catch(e){}},0);}else if(nickAnim){prevBetsAnim[nickAnim]=betAnim;}
+    if(nickAnim&&betAnim>(prevBetsAnim[nickAnim]||0)){prevBetsAnim[nickAnim]=betAnim;scheduleFlyChip(el,$("potText"));}else if(nickAnim){prevBetsAnim[nickAnim]=betAnim;}
     if(!s || !s.nickname){
       el.classList.add("emptySeat");
       el.innerHTML=EMPTY_PERSON_SVG+'<div class="emptyTxt">空位</div>';
@@ -1670,7 +1680,7 @@ function showResult(r){
   lastResultKey=key;
   if(r&&Array.isArray(r.winners)&&r.winners.includes(myNickname)){playBeep(880,0.15);setTimeout(()=>playBeep(1174,0.2),160);}else{playBeep(330,0.15);setTimeout(()=>playBeep(262,0.2),160);}
   winnerGlowNames=(r&&r.winners)||[];winnerGlowUntil=Date.now()+4000;
-  setTimeout(()=>{try{document.querySelectorAll(".seat").forEach(se=>{if(winnerGlowNames.includes(se.dataset.nickname)){se.classList.add("winnerGlow");spawnFlyChip($("potText"),se);}});}catch(e){}},50);
+  setTimeout(()=>{try{document.querySelectorAll(".seat").forEach(se=>{if(winnerGlowNames.includes(se.dataset.nickname)){se.classList.add("winnerGlow");scheduleFlyChip($("potText"),se);}});}catch(e){}},50);
   const b=$("resultBanner");b.replaceChildren();b.classList.remove("hidden","popIn");void b.offsetWidth;b.classList.add("popIn");
   const showdownCards=r.showdownCards&&typeof r.showdownCards==="object"?r.showdownCards:{};
   const holeCardsByPlayer=r.holeCardsByPlayer&&typeof r.holeCardsByPlayer==="object"?r.holeCardsByPlayer:{};
@@ -1683,7 +1693,7 @@ function showResult(r){
   const firstWinner=r.winners&&r.winners.length?r.winners[0]:"";
   const whInfo=handInfoOf(r,firstWinner);
   const winnerShow=firstWinner?showdownCards[firstWinner]:null;
-  const winnerHandName=(winnerShow&&winnerShow.handName)||whInfo.handName||(typeof whInfo==="string"?whInfo:"");
+  const winnerHandName=(winnerShow&&winnerShow.handName)||(r.handNamesByPlayer&&r.handNamesByPlayer[firstWinner])||whInfo.handName||(typeof whInfo==="string"?whInfo:"");
   if(winnerHandName){
     const wh=document.createElement("span");wh.className="winHand";
     wh.textContent=winnerHandName;
@@ -1722,7 +1732,7 @@ function showResult(r){
     else netVal=0;
     const sd=showdownCards[name];
     const hi=handInfoOf(r,name);
-    const handName=(sd&&sd.handName)||hi.handName||"";
+    const handName=(sd&&sd.handName)||(r.handNamesByPlayer&&r.handNamesByPlayer[name])||hi.handName||"";
     const isMe=myNickname&&name===myNickname;
     const row=document.createElement("div");row.className="pRow"+(isMe?" me":"");
     const left=document.createElement("span");left.className="pLeft";
@@ -1880,7 +1890,7 @@ document.addEventListener("keydown",e=>{
 });
 $("logoutBtn").addEventListener("click",()=>{try{if(state&&ws&&ws.readyState===1)send({type:"leaveRoom"})}catch(e){}manualClose=true;pendingLogin=null;pendingResume=false;if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}try{if(ws)ws.close()}catch(e){}ws=null;token="";lsDel("px_token");loggedIn=false;state=null;legal=null;actionLocked=false;hideResult(true);showScreen("login");toast("已退出登录")});
 $("createBtn").addEventListener("click",()=>{
-  send({type:"createRoom",smallBlind:Number($("smallBlind").value)||2500,bigBlind:Number($("bigBlind").value)||5000,startChips:Number($("startChips").value)||500000,actionSeconds:Number($("actionSeconds").value)||30,botAi:!!$("botAiCreate").checked});
+  send({type:"createRoom",smallBlind:Number($("smallBlind").value)||2500,bigBlind:Number($("bigBlind").value)||5000,startChips:Number($("startChips").value)||500000,actionSeconds:Number($("actionSeconds").value)||30});
 });
 $("joinBtn").addEventListener("click",()=>{
   const code=$("joinCode").value.trim();if(!/^\d{6}$/.test(code)){toast("请输入6位数字邀请码",true);return}
@@ -1907,7 +1917,6 @@ function doStartHand(){
 $("startBtn").addEventListener("click",doStartHand);
 const overlayEl=$("startBtnOverlay");if(overlayEl)overlayEl.addEventListener("click",doStartHand);
 $("addBotBtn").addEventListener("click",()=>send({type:"addBot"}));
-$("botAiBtn").addEventListener("click",()=>{const r=state&&state.room;if(!r||!r.botAiAvailable)return;send({type:"setBotAi",value:!r.botAi})});
 $("removeBotBtn").addEventListener("click",()=>send({type:"removeBot"}));
 $("sitOutBtn").addEventListener("click",()=>{
   const cur=state&&state.you?!!state.you.sittingOut:false;send({type:"sitOut",value:!cur});
