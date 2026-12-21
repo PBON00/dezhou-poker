@@ -127,6 +127,26 @@ node app/server.js
 - **房主转移**：房主离开或断线、且桌上有其他在线真人时，房主自动转移给其他真人；原房主重连不夺回房主。
 - **重启影响**：服务器 / 容器重启后，房间与邀请码全部失效，需要重新建房；账号与战绩保存在 `data/` 中，不受影响。
 
+#### 机器人 AI 模式（可选，默认关）
+
+建房时可勾选「机器人 AI 模式」，或房主在房间内用「机器人AI」按钮随时开关（仅房主）。开启后机器人每步调用大模型决策（OpenAI 兼容接口）；超时/失败/返回非法自动回退规则机器人，不卡局。每步产生模型费用与延迟，默认关。服务器未配置令牌时按钮显示「未配置」，机器人走规则逻辑。令牌只放服务器环境变量，绝不提交到仓库。
+
+| 环境变量 | 默认值 | 说明 |
+|---|---|---|
+| `BOT_AI_API_KEY` | （空=未配置） | 大模型 API 令牌，仅服务器端 |
+| `BOT_AI_BASE_URL` | `https://api.openai.com/v1` | OpenAI 兼容接口地址 |
+| `BOT_AI_MODEL` | `muse-ember-1.1` | 模型名 |
+| `BOT_AI_TIMEOUT_MS` | `9000` | 单步决策超时（毫秒），超时回退规则机器人 |
+| `BOT_AI_EXPIRES_AT` | （空=无到期） | 到期时间 ISO 日期，如 `2027-01-15`；到期自动关闭并回退规则机器人，界面提示已到期 |
+
+```yaml
+    environment:
+      BOT_AI_API_KEY: "${BOT_AI_API_KEY:-}"
+      BOT_AI_BASE_URL: "${BOT_AI_BASE_URL:-https://api.openai.com/v1}"
+      BOT_AI_MODEL: "${BOT_AI_MODEL:-muse-ember-1.1}"
+      BOT_AI_TIMEOUT_MS: "${BOT_AI_TIMEOUT_MS:-9000}"
+```
+
 ### 配置（环境变量）
 
 | 变量 | 默认值 | 说明 |
@@ -332,6 +352,18 @@ Rooms live in server memory only — never in the database:
 - **Codes never recycle quickly**: destroyed invite codes become invalid immediately and are not reused for 24 hours.
 - **Host migration**: if the host leaves or disconnects while another human is online, hosting transfers automatically; the original host does not reclaim it on reconnect.
 - **Restarts**: after a server/container restart, rooms and invite codes are gone and must be recreated; accounts and stats in `data/` are preserved.
+
+#### Bot AI mode (optional, off by default)
+
+Enable at room creation or toggle in-room with the host-only "机器人AI" button. When on, each bot action is decided by an LLM call (OpenAI-compatible API); timeout/failure/invalid output falls back to rule-based bots without stalling. Each step costs model tokens and latency, so it is off by default. Without a server-side key the button shows unconfigured and bots stay rule-based. Keep the key in server environment variables only, never commit it.
+
+| Env | Default | Description |
+|---|---|---|
+| `BOT_AI_API_KEY` | (empty = unconfigured) | LLM API key, server-side only |
+| `BOT_AI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible base URL |
+| `BOT_AI_MODEL` | `muse-ember-1.1` | Model name |
+| `BOT_AI_TIMEOUT_MS` | `9000` | Per-decision timeout ms, then rule fallback |
+| `BOT_AI_EXPIRES_AT` | (empty = no expiry) | ISO expiry date; after it AI auto-disables with rule fallback |
 
 ### Configuration (Environment Variables)
 

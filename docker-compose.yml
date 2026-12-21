@@ -9,6 +9,12 @@ services:
     environment:
       PORT: "18089"
       DB_PATH: "/data/poker.db"
+      # 机器人AI模式(可选,默认关): 令牌只放部署机环境/.env,勿提交仓库
+      BOT_AI_API_KEY: "${BOT_AI_API_KEY:-}"
+      BOT_AI_BASE_URL: "${BOT_AI_BASE_URL:-https://api.openai.com/v1}"
+      BOT_AI_MODEL: "${BOT_AI_MODEL:-muse-ember-1.1}"
+      BOT_AI_TIMEOUT_MS: "${BOT_AI_TIMEOUT_MS:-9000}"
+      BOT_AI_EXPIRES_AT: "${BOT_AI_EXPIRES_AT:-}"
     restart: unless-stopped
 
 # Docker 主机部署说明:

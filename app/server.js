@@ -38,11 +38,9 @@ function liveHandName(hole, board) {
   const hi = Math.max(r1, r2);
   const label = (r) => r === 14 ? 'A' : r === 13 ? 'K' : r === 12 ? 'Q' : r === 11 ? 'J' : String(r);
   const suited = Math.floor(hole[0] / 13) === Math.floor(hole[1] / 13);
-  if (r1 === r2) return '口袋对子 ' + label(r1);
-  if (suited && hi >= 12) return '同花高牌 ' + label(hi);
-  if (hi === 14) return 'A高牌';
-  if (suited) return '同花 ' + label(hi);
-  return '高牌 ' + label(hi);
+  if (r1 === r2) return '一对' + label(r1);
+  const lo = Math.min(r1, r2);
+  return '高牌' + label(hi);
 }
 const EMPTY_ROOM_GRACE_MS = (() => { const v = parseInt(process.env.EMPTY_ROOM_GRACE_MS || '60000', 10); return Number.isFinite(v) && v >= 0 ? v : 60000; })();
 const ROOM_IDLE_TTL_MS = (() => { const v = parseInt(process.env.ROOM_IDLE_TTL_MS || '1800000', 10); return Number.isFinite(v) && v >= 0 ? v : 1800000; })();
@@ -52,6 +50,14 @@ const MAX_ROOMS = (() => { const v = parseInt(process.env.MAX_ROOMS || '200', 10
 const TOKEN_TTL_MS = (() => { const v = parseInt(process.env.TOKEN_TTL_MS || String(30 * 24 * 60 * 60 * 1000), 10); return Number.isFinite(v) && v > 0 ? v : 30 * 24 * 60 * 60 * 1000; })();
 const DB_RETENTION_DAYS = (() => { const v = parseInt(process.env.DB_RETENTION_DAYS || '90', 10); return Number.isFinite(v) && v >= 0 ? v : 90; })();
 const DB_CLEANUP_MS = (() => { const v = parseInt(process.env.DB_CLEANUP_MS || String(6 * 60 * 60 * 1000), 10); return Number.isFinite(v) && v > 0 ? v : 6 * 60 * 60 * 1000; })();
+const BOT_AI_API_KEY = process.env.BOT_AI_API_KEY || '';
+const BOT_AI_BASE_URL = (process.env.BOT_AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+const BOT_AI_MODEL = process.env.BOT_AI_MODEL || 'muse-ember-1.1';
+const BOT_AI_TIMEOUT_MS = (() => { const v = parseInt(process.env.BOT_AI_TIMEOUT_MS || '9000', 10); return Number.isFinite(v) && v > 0 ? v : 9000; })();
+const BOT_AI_EXPIRES_AT = (() => { const v = process.env.BOT_AI_EXPIRES_AT || ''; const t = v ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : null; })();
+function botAiExpired() { return BOT_AI_EXPIRES_AT !== null && now() >= BOT_AI_EXPIRES_AT; }
+function botAiAvailable() { return !!BOT_AI_API_KEY && !botAiExpired(); }
+const BOT_AI_AVAILABLE = !!BOT_AI_API_KEY;
 const MAX_CLIENTS = (() => { const v = parseInt(process.env.MAX_CLIENTS || '500', 10); return Number.isFinite(v) && v > 0 ? v : 500; })();
 const pinFails = new Map();
 const destroyedCodes = new Map();
@@ -352,7 +358,7 @@ function buildRoomState(room, viewerNick, sharedStandings) {
   const standings = sharedStandings || computeStandings(room);
   return {
     type: 'roomState',
-    room: { code: room.code, host: room.host, smallBlind: room.smallBlind, bigBlind: room.bigBlind, startChips: room.startChips, actionSeconds: room.actionSeconds || 30 },
+    room: { code: room.code, host: room.host, smallBlind: room.smallBlind, bigBlind: room.bigBlind, startChips: room.startChips, actionSeconds: room.actionSeconds || 30, botAi: !!room.botAi && botAiAvailable(), botAiAvailable: botAiAvailable(), botAiExpired: botAiExpired() },
     you: youSeat ? { nickname: youSeat.nickname, seat: youIdx, stack: youSeat.stack || 0, sessionNet: sessionNetOf(room, youSeat), sittingOut: !!youSeat.sittingOut, isHost: room.host === viewerNick, holeCards: viewerHoleCards } : null,
     seats, hand, legal,
     turnSeq: room.turnSeq || 0,
@@ -486,6 +492,14 @@ function doAction(room, nickname, action, amount) {
     if (!legal.canRaise) throw new Error('无法加注');
     if (amount < legal.minRaiseTo || amount > legal.maxRaiseTo) throw new Error('加注金额不合法');
   }
+  try {
+    room._oppStats = room._oppStats || {};
+    const os = room._oppStats[nickname] = room._oppStats[nickname] || { actions: 0, raises: 0, foldsFacing: 0, callsFacing: 0 };
+    os.actions++;
+    if (action === 'raise' || action === 'allin') os.raises++;
+    if (legal.callAmount > 0 && action === 'fold') os.foldsFacing++;
+    if (legal.callAmount > 0 && (action === 'call' || action === 'raise' || action === 'allin')) os.callsFacing++;
+  } catch (_) {}
   applyAction(st, nickname, action, action === 'raise' ? amount : undefined);
 }
 function timeoutAct(room, seq, expectedActor) {
@@ -629,31 +643,182 @@ function startHand(room) {
   scheduleActor(room, true);
   pushRoomState(room);
 }
-function botStrength(room, seat) {
-  const st = room.handState; const pp = pokerPlayer(st, seat.nickname); if (!pp || !pp.holeCards) return 0;
-  const hole = pp.holeCards; const board = st.board || [];
-  let score = 0;
-  const ranks = hole.map(c => c % 13);
-  if (ranks[0] === ranks[1]) score += 50 + ranks[0];
-  score += Math.max(...ranks) * 1.5;
-  if (Math.floor(hole[0] / 13) === Math.floor(hole[1] / 13)) score += 8;
-  if (Math.abs(ranks[0] - ranks[1]) === 1) score += 6;
-  if (ranks.includes(12)) score += 6;
-  if (ranks.includes(11)) score += 3;
-  if (board.length + hole.length >= 5) {
-    try {
-      const ev = evaluate(hole.concat(board).slice(0, 7));
-      if (ev && typeof ev.category === 'number') score += ev.category * 30;
-      else if (ev && typeof ev.score === 'number') score += (ev.score % 100);
-    } catch (_) {}
-  } else if (board.length > 0) {
-    try {
-      for (const r of ranks) if (board.some(c => (c % 13) === r)) score += 20;
-    } catch (_) {}
-  }
-  return score;
+// ===== 机器人智能（规则启发式，不接大模型）=====
+// 胜率粗估：翻前手牌强度 / 翻后成牌相对强度 + 听牌 outs；再结合位置、多人、底池赔率、对手历史、筹码深度决策。
+function botPreflopEquity(hole) {
+  const r = hole.map(c => c % 13 + 2).sort((a, b) => b - a);
+  const suited = Math.floor(hole[0] / 13) === Math.floor(hole[1] / 13);
+  if (r[0] === r[1]) return 0.52 + (r[0] - 2) / 12 * 0.34; // 22≈.52 AA≈.86
+  let eq = 0.30 + (r[0] - 2) / 12 * 0.22 + (r[1] - 2) / 12 * 0.10;
+  if (suited) eq += 0.03;
+  const gap = r[0] - r[1];
+  if (gap === 1) eq += 0.025; else if (gap === 2) eq += 0.012; else if (gap >= 5) eq -= 0.03;
+  if (r[0] === 14 && r[1] >= 10) eq += 0.04;
+  return Math.min(0.78, eq);
 }
-function botAct(room, seq, expectedActor) {
+function botDrawOuts(hole, board) {
+  if (!board.length || board.length >= 5) return 0;
+  const all = hole.concat(board);
+  let outs = 0;
+  const suitCount = [0, 0, 0, 0];
+  all.forEach(c => suitCount[Math.floor(c / 13)]++);
+  const holeSuits = hole.map(c => Math.floor(c / 13));
+  if (suitCount.some((n, s) => n === 4 && holeSuits.includes(s))) outs += 9; // 同花听
+  const ranks = new Set(all.map(c => c % 13 + 2));
+  if (ranks.has(14)) ranks.add(1);
+  let bestWindow = 0, openEnded = false;
+  for (let lo = 1; lo <= 10; lo++) {
+    let have = 0, holeIn = 0;
+    for (let r = lo; r < lo + 5; r++) {
+      if (ranks.has(r)) have++;
+      if (hole.some(c => (c % 13 + 2) === r || (r === 1 && c % 13 + 2 === 14))) holeIn++;
+    }
+    if (have === 4 && holeIn > 0) {
+      bestWindow = Math.max(bestWindow, 4);
+      const missing = [lo, lo + 1, lo + 2, lo + 3, lo + 4].find(r => !ranks.has(r));
+      if (missing === lo || missing === lo + 4) openEnded = true;
+    }
+  }
+  if (bestWindow === 4) outs += openEnded ? 8 : 4; // 两头顺/卡顺
+  return Math.min(outs, 15);
+}
+function botEquity(room, seat) {
+  const st = room.handState; const pp = pokerPlayer(st, seat.nickname);
+  if (!pp || !pp.holeCards) return 0;
+  const hole = pp.holeCards, board = st.board || [];
+  let eq;
+  if (board.length < 3) {
+    eq = botPreflopEquity(hole);
+  } else {
+    let cat = 0;
+    try { cat = evaluate(hole.concat(board).slice(0, 7)).category; } catch (_) {}
+    const holeRanks = hole.map(c => c % 13 + 2);
+    const boardRanks = board.map(c => c % 13 + 2);
+    const boardMax = Math.max(...boardRanks);
+    const pairRank = holeRanks.find(r => boardRanks.includes(r));
+    const pocketPair = holeRanks[0] === holeRanks[1];
+    if (cat >= 6) eq = 0.96;
+    else if (cat === 5) eq = 0.90;
+    else if (cat === 4) eq = 0.87;
+    else if (cat === 3) eq = 0.82;
+    else if (cat === 2) eq = 0.72;
+    else if (cat === 1) {
+      if (pocketPair && holeRanks[0] > boardMax) eq = 0.66;          // 超对
+      else if (pairRank === boardMax) eq = 0.60 + Math.min(...holeRanks) / 200; // 顶对
+      else if (pairRank) eq = pairRank >= boardMax - 3 ? 0.47 : 0.38; // 中/底对
+      else if (pocketPair) eq = 0.42;                                  // 口袋对低于牌面
+      else eq = 0.34;                                                  // 牌面对子，自己没贡献
+    } else {
+      eq = 0.14 + Math.max(...holeRanks) / 100; // 高牌
+      if (holeRanks.includes(14)) eq += 0.04;
+    }
+    const outs = botDrawOuts(hole, board);
+    if (outs && cat < 4) {
+      const perOut = board.length === 3 ? 0.038 : 0.021; // 2/4 法则粗估
+      eq = Math.min(0.88, eq + outs * perOut * (cat === 0 ? 1 : 0.55));
+    }
+  }
+  // 多人底池胜率折扣
+  const opps = st.players.filter(p => !p.folded && p.id !== seat.nickname).length;
+  if (opps > 1) eq = Math.pow(eq, 1 + 0.14 * (opps - 1));
+  return Math.max(0.02, Math.min(0.98, eq));
+}
+function botOppProfile(room, st, selfNick) {
+  const stats = room._oppStats || {};
+  let agg = 0, foldRate = 0, n = 0;
+  for (const p of st.players) {
+    if (p.folded || p.id === selfNick) continue;
+    const s = stats[p.id]; if (!s || s.actions < 4) continue;
+    agg += s.raises / Math.max(1, s.actions);
+    const facing = s.foldsFacing + s.callsFacing;
+    if (facing >= 3) foldRate += s.foldsFacing / facing;
+    n++;
+  }
+  return n ? { agg: agg / n, foldRate: foldRate / n, known: true } : { agg: 0.18, foldRate: 0.45, known: false };
+}
+const BOT_STYLE_AI = {
+  tight:    { loose: -0.045, agg: 0.75, bluff: 0.35, slow: 0.35 },
+  loose:    { loose: 0.055,  agg: 1.30, bluff: 1.50, slow: 0.15 },
+  passive:  { loose: 0.030,  agg: 0.40, bluff: 0.20, slow: 0.45 },
+  balanced: { loose: 0,      agg: 1.00, bluff: 1.00, slow: 0.25 }
+};
+
+function cardText(c) {
+  const suits = ['♠', '♥', '♦', '♣'];
+  const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+  return ranks[c % 13] + suits[Math.floor(c / 13)];
+}
+async function botActLlm(room, actor) {
+  const t0 = now();
+  const timeoutMs = Math.min(BOT_AI_TIMEOUT_MS, Math.max(1500, (room.actionSeconds || 30) * 1000 - 2500));
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const st = room.handState;
+    if (!st || !botAiAvailable()) return null;
+    const me = pokerPlayer(st, actor);
+    if (!me || me.folded || me.allIn) return null;
+    const legal = legalActions(st, actor);
+    if (!legal) return null;
+    const f = findSeatByNickname(room, actor);
+    const seat = f ? f.seat : null;
+    const style = (seat && seat.botStyle) || 'balanced';
+    const n = st.players.length;
+    const actorIdx = st.players.findIndex((p) => p.id === actor);
+    const rel = ((actorIdx - st.dealerIndex) % n + n) % n;
+    const posName = n === 2 ? (rel === 0 ? '庄家/小盲' : '大盲') : (['庄家', '小盲', '大盲', '枪口', '中位', '中位', '后位', '后位'][rel] || ('位置' + rel));
+    let equity = null;
+    try { if (seat) equity = botEquity(room, seat); } catch (_) {}
+    const others = st.players.filter((p) => p.id !== actor)
+      .map((p) => p.id + ':筹码' + p.stack + '/本轮已下' + (p.bet || 0) + '/总下' + (p.totalBet || 0) + (p.folded ? '/已弃牌' : '') + (p.allIn ? '/全下' : ''))
+      .join('；');
+    const acts = [legal.canFold && 'fold(弃牌)', legal.canCheck && 'check(让牌)',
+      legal.callAmount > 0 && ('call(跟注' + legal.callAmount + ')'),
+      legal.canRaise && ('raise(加注到' + legal.minRaiseTo + '~' + legal.maxRaiseTo + ')')].filter(Boolean).join('、');
+    const prompt = [
+      '你是德州扑克机器人，风格:' + style + '（tight紧凶/loose松凶/passive跟注站/balanced均衡）。只输出JSON，不要解释。',
+      '阶段:' + st.phase + ' 公共牌:[' + (st.board || []).map(cardText).join(' ') + ']',
+      '我的手牌:[' + (me.holeCards || []).map(cardText).join(' ') + '] 牌型:' + (liveHandName(me.holeCards, st.board || []) || '-') + ' 位置:' + posName,
+      '底池:' + st.pot + ' 当前注:' + st.currentBet + ' 需跟注:' + legal.callAmount,
+      '我:筹码' + me.stack + ' 本轮已下' + (me.bet || 0) + ' 总下' + (me.totalBet || 0),
+      '其他玩家:' + (others || '无'),
+      '合法动作:' + acts,
+      equity !== null ? '规则模型胜率粗估(仅参考):' + Number(equity).toFixed(2) : '',
+      '按风格与局势决策，诈唬/慢打适度。只返回 {"action":"fold|check|call|raise","amount":加注到总额(仅raise需要)}'
+    ].filter(Boolean).join('\n');
+    const resp = await fetch(BOT_AI_BASE_URL + '/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + BOT_AI_API_KEY },
+      body: JSON.stringify({ model: BOT_AI_MODEL, temperature: 0.7, max_tokens: 1200, reasoning_effort: 'low',
+        messages: [{ role: 'system', content: '你是德州扑克决策机器人，只输出JSON。' }, { role: 'user', content: prompt }] }),
+      signal: ctrl.signal
+    });
+    if (!resp.ok) { log('botAi失败', actor, 'HTTP', resp.status, 'ms=', now() - t0); return null; }
+    const data = await resp.json();
+    const content = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
+    if (typeof content !== 'string' || !content) { log('botAi空返回回退', actor, 'ms=', now() - t0); return null; }
+    const m = content.replace(/```(?:json)?/gi, '').match(/\{[\s\S]*\}/);
+    if (!m) { log('botAi无JSON回退', actor, 'ms=', now() - t0); return null; }
+    const parsed = JSON.parse(m[0]);
+    const action = String(parsed.action || '').toLowerCase();
+    const ok = (action === 'fold' && legal.canFold) || (action === 'check' && legal.canCheck)
+      || (action === 'call' && legal.callAmount > 0) || (action === 'raise' && legal.canRaise);
+    if (!ok) { log('botAi非法动作回退', actor, action, 'ms=', now() - t0); return null; }
+    let amount;
+    if (action === 'raise') {
+      const raw = Number(parsed.amount);
+      if (!Number.isFinite(raw)) return null;
+      amount = Math.round(Math.min(legal.maxRaiseTo, Math.max(legal.minRaiseTo, raw)));
+    }
+    const usage = data.usage || {};
+    log('botAi', room.code, actor, 'ms=', now() - t0, '入', usage.prompt_tokens, '出', usage.completion_tokens, '动作', action, amount || '');
+    return { action, amount };
+  } catch (e) {
+    log('botAi失败回退规则', actor, 'ms=', now() - t0, errMsg(e));
+    return null;
+  } finally { clearTimeout(timer); }
+}
+function botActRule(room, seq, expectedActor) {
   if (!rooms.has(room.code) || !room.handActive || !room.handState) return;
   if (seq !== undefined && seq !== null && seq !== (room.turnSeq || 0)) return;
   const actor = actorNickname(room); if (!actor) return;
@@ -663,63 +828,91 @@ function botAct(room, seq, expectedActor) {
   let legal = null;
   try { legal = legalActions(st, actor); } catch (_) { legal = null; }
   if (!legal) { pushRoomState(room); return; }
-  let strength = botStrength(room, seat);
-  const _bsp = BOT_STYLE_PARAMS[(seat && seat.botStyle) || botStyleForName(seat && seat.nickname)] || BOT_STYLE_PARAMS.balanced;
-  strength += _bsp.callLoose;
-  if (strength < 35) strength -= (_bsp.foldLow - 45);
-  else if (strength < 55) strength -= (_bsp.foldMid - 30);
-  const _raiseRoll = Math.random();
-  if (_bsp.raiseFreq < 1 && strength > 70 && _raiseRoll < (1 - _bsp.raiseFreq)) strength = 69;
-  else if (_bsp.raiseFreq > 1 && strength > 55 && _raiseRoll < (_bsp.raiseFreq - 1)) strength = Math.max(strength, 72);
-  strength = Math.max(0, Math.min(100, strength));
+  const pp = pokerPlayer(st, actor);
+  const style = BOT_STYLE_AI[seat.botStyle || botStyleForName(seat.nickname)] || BOT_STYLE_AI.balanced;
+  const bb = st.bigBlind || room.bigBlind || 1;
   const pot = st.pot || 0;
   const callAmt = legal.callAmount || 0;
-  let action = null; let amount;
-  let acted = false;
+  const stackBB = ((pp && pp.stack) || 0) / bb;
+  const street = st.phase === 'preflop' ? 0 : st.phase === 'flop' ? 1 : st.phase === 'turn' ? 2 : 3;
+  // 位置：相对庄家的顺位，越晚越靠后行动
+  const myIdx = st.players.findIndex(p => p.id === actor);
+  const nP = st.players.length;
+  const posRel = myIdx >= 0 ? ((myIdx - st.dealerIndex) % nP + nP) % nP : 0; // 0=庄
+  const latePos = posRel === 0 || posRel >= nP - 2;
+  const blindPos = posRel === 1 || posRel === 2;
+  let eq = botEquity(room, seat) + style.loose;
+  if (street === 0) eq += latePos ? 0.025 : blindPos ? -0.01 : -0.015;
+  const opp = botOppProfile(room, st, actor);
+  const potOdds = callAmt > 0 ? callAmt / Math.max(1, pot + callAmt) : 0;
   const rnd = Math.random();
-  try {
-    if (legal.canCheck && callAmt === 0) {
-      if (legal.canRaise && strength > 70 && rnd < 0.6) action = 'raise';
-      else if (legal.canRaise && strength > 45 && rnd < 0.2) action = 'raise';
-      else action = 'check';
-    } else if (callAmt > 0) {
-      const potOdds = pot > 0 ? callAmt / (pot + callAmt) : 0.5;
-      if (strength > 80) { action = (legal.canRaise && rnd < 0.55) ? 'raise' : 'call'; }
-      else if (strength > 55) { action = rnd < 0.75 ? 'call' : 'fold'; if (legal.canRaise && rnd < 0.15) action = 'raise'; }
-      else if (strength > 35) { action = (potOdds < 0.25 && rnd < 0.6) ? 'call' : 'fold'; }
-      else action = 'fold';
-      if (action === 'fold' && callAmt <= Math.max(10, pot * 0.05) && strength > 30) action = 'call';
+  let action = null, amount;
+  const raiseTo = (frac) => {
+    // frac 为底池比例；翻前用大盲倍数
+    let target;
+    if (street === 0) {
+      target = callAmt > bb ? Math.round((st.currentBet * (2.6 + rnd * 0.8)) / bb) * bb
+                             : Math.round(bb * (2.4 + rnd * 1.1));
     } else {
-      action = legal.canCheck ? 'check' : 'fold';
+      target = Math.round((st.currentBet + frac * Math.max(pot, bb)) / bb) * bb;
     }
-    if (action === 'raise') {
-      if (!legal.canRaise) action = legal.canCheck ? 'check' : 'call';
-      else {
-        const minR = legal.minRaiseTo; const maxR = legal.maxRaiseTo;
-        let upper = maxR;
-        const desired = Math.max(minR, Math.floor(pot * (0.5 + Math.random()))) + callAmt;
-        upper = Math.min(maxR, Math.max(minR, desired));
-        if (upper < minR) upper = minR;
-        amount = minR + Math.floor(Math.random() * (upper - minR + 1));
-        if (amount > maxR) amount = maxR;
-        if (amount < minR) amount = minR;
-      }
+    amount = Math.max(legal.minRaiseTo, Math.min(legal.maxRaiseTo, target));
+    action = 'raise';
+  };
+  try {
+    if (callAmt === 0) {
+      // 无人下注：价值下注 / 半诈唬 / 诈唬 / 慢打
+      if (legal.canRaise && eq > 0.88 && rnd < style.slow) action = 'check'; // 慢打
+      else if (legal.canRaise && eq > 0.62 && rnd < 0.82 * style.agg + 0.15) raiseTo(0.5 + rnd * 0.35);
+      else if (legal.canRaise && eq > 0.48 && rnd < 0.38 * style.agg) raiseTo(0.4 + rnd * 0.25);
+      else if (legal.canRaise && street >= 2 && eq < 0.30 && opp.foldRate > 0.5 && rnd < 0.10 * style.bluff) raiseTo(0.6); // 诈唬
+      else if (legal.canRaise && street === 0 && latePos && eq > 0.40 && rnd < 0.55 * style.agg) raiseTo(0);
+      else action = 'check';
+    } else {
+      // 面对下注：底池赔率 vs 胜率；对手越激进要求越高
+      const need = potOdds + 0.03 + (opp.known && opp.agg > 0.28 ? 0.05 : 0) + (street === 3 ? 0.02 : 0);
+      const bigBet = callAmt > pot * 0.9;
+      if (legal.canRaise && stackBB < 16 && eq > 0.55) { amount = legal.maxRaiseTo; action = 'raise'; } // 短筹码推
+      else if (legal.canRaise && eq > 0.86 && rnd >= style.slow * 0.7) raiseTo(0.65 + rnd * 0.4);
+      else if (legal.canRaise && eq > 0.70 && rnd < 0.55 * style.agg) raiseTo(0.55 + rnd * 0.3);
+      else if (legal.canRaise && street >= 1 && street <= 2 && eq > 0.45 && eq < 0.62 && rnd < 0.16 * style.bluff && !bigBet) raiseTo(0.6); // 半诈唬
+      else if (eq >= need) action = 'call';
+      else if (callAmt <= bb && eq > 0.34) action = 'call'; // 便宜看牌
+      else if (blindPos && street === 0 && callAmt <= bb * 2 && eq > 0.42) action = 'call'; // 盲位防守
+      else action = 'fold';
+      // 深筹码弱牌不打大池：跟注额超过筹码 1/3 且胜率不占优就弃
+      if (action === 'call' && callAmt > ((pp && pp.stack) || 0) / 3 && eq < 0.62) action = 'fold';
     }
+    if (action === 'raise' && !legal.canRaise) action = legal.canCheck ? 'check' : 'call';
     if (action === 'check' && !legal.canCheck) action = legal.canFold ? 'fold' : 'call';
     if (action === 'call' && callAmt === 0 && legal.canCheck) action = 'check';
     if (action === 'fold' && !legal.canFold) action = legal.canCheck ? 'check' : 'call';
     doAction(room, actor, action, amount);
-    acted = true;
+    afterAction(room);
   } catch (e) {
     log('机器人行动异常兜底', room.code, actor, errMsg(e));
     try {
       const l2 = legalActions(room.handState, actor);
-      if (l2 && l2.canCheck) { doAction(room, actor, 'check'); acted = true; }
-      else if (l2 && l2.canFold) { doAction(room, actor, 'fold'); acted = true; }
-      else if (l2) { doAction(room, actor, 'call'); acted = true; }
+      if (l2 && l2.canCheck) doAction(room, actor, 'check');
+      else if (l2 && l2.canFold) doAction(room, actor, 'fold');
+      else if (l2) doAction(room, actor, 'call');
+      afterAction(room);
     } catch (_) { try { pushRoomState(room); } catch (_) {} }
   }
-  if (acted) afterAction(room);
+}
+
+function botAct(room, seq, expectedActor) {
+  if (room.botAi && botAiAvailable()) {
+    botActLlm(room, expectedActor).then((r) => {
+      if (!rooms.has(room.code) || !room.handActive || !room.handState) return;
+      if (seq !== (room.turnSeq || 0) || actorNickname(room) !== expectedActor) return;
+      if (r && r.action) {
+        try { doAction(room, expectedActor, r.action, r.amount); afterAction(room); return; }
+        catch (e) { log('botAi动作执行失败回退', expectedActor, errMsg(e)); }
+      }
+      botActRule(room, seq, expectedActor);
+    }).catch(() => { try { botActRule(room, seq, expectedActor); } catch (_) {} });
+  } else botActRule(room, seq, expectedActor);
 }
 function makeSeat(nickname, isBot, stack) {
   return { nickname, isBot: !!isBot, botStyle: isBot ? botStyleForName(nickname) : null, stack, bet: 0, totalBet: 0, folded: false, allIn: false, holeCards: null, sittingOut: false, pendingSitOut: null, connected: !isBot, client: null, inHand: false, addedChips: 0, leftTaken: 0 };
@@ -994,13 +1187,23 @@ function handleMessage(client, msg) {
   if (type === 'history') { doHistory(client, msg); return; }
   if (type === 'createRoom') { doCreateRoom(client, msg); return; }
   if (type === 'joinRoom') { doJoinRoom(client, msg); return; }
-  const roomTypes = ['leaveRoom','sitOut','startHand','action','addChips','addBot','removeBot','chat','resetSession','nextHand'];
+  const roomTypes = ['leaveRoom','sitOut','startHand','action','addChips','addBot','removeBot','chat','resetSession','nextHand','setBotAi'];
   if (!roomTypes.includes(type)) { sendError(client, '未知消息类型'); return; }
   const room = client.roomCode ? rooms.get(client.roomCode) : null;
   if (!room) { sendError(client, '不在房间中'); return; }
   const meF = findSeatByNickname(room, client.nickname);
   if (!meF) { sendError(client, '不在房间中'); client.roomCode = null; return; }
   const me = meF.seat;
+  if (type === 'setBotAi') {
+    if (room.host !== client.nickname) { sendError(client, '仅房主可操作'); return; }
+    if (typeof msg.value !== 'boolean') { sendError(client, '参数不合法'); return; }
+    if (msg.value && botAiExpired()) { sendError(client, '机器人AI已到期，已自动回退规则机器人'); return; }
+    if (msg.value && !BOT_AI_AVAILABLE) { sendError(client, '服务器未配置机器人AI'); return; }
+    room.botAi = msg.value;
+    pushRoomState(room);
+    sendNoticeRoom(room, msg.value ? '房主已开启机器人大模型模式' : '房主已关闭机器人大模型模式');
+    return;
+  }
   if (type === 'chat') {
     if (typeof msg.text !== 'string') { sendError(client, '聊天内容不合法'); return; }
     const text = msg.text.trim();
@@ -1190,7 +1393,7 @@ function parseBlindParams(msg, isCreate) {
   if (!isInt(startChips) || startChips <= 0 || startChips > 100000000) throw new Error('初始筹码不合法');
   if (bigBlind < smallBlind) throw new Error('大盲注不能小于小盲注');
   if (!isInt(actionSeconds) || ![10, 15, 20, 30, 60].includes(actionSeconds)) throw new Error('行动时间不合法');
-  return { smallBlind, bigBlind, startChips, actionSeconds };
+  return { smallBlind, bigBlind, startChips, actionSeconds, botAi: !!(botAiAvailable() && msg.botAi === true) };
 }
 function doCreateRoom(client, msg) {
   if (client.roomCode && rooms.has(client.roomCode)) { sendError(client, '已在房间中，请先离开'); return; }
@@ -1200,7 +1403,7 @@ function doCreateRoom(client, msg) {
   const code = generateRoomCode(null);
   if (!code) { sendError(client, '邀请码生成失败'); return; }
   const room = {
-    code, smallBlind: params.smallBlind, bigBlind: params.bigBlind, startChips: params.startChips, actionSeconds: params.actionSeconds,
+    code, smallBlind: params.smallBlind, bigBlind: params.bigBlind, startChips: params.startChips, actionSeconds: params.actionSeconds, botAi: !!params.botAi,
     host: client.nickname, seats: Array(8).fill(null), createdAt: now(), lastActivityAt: now(),
     handState: null, handActive: false, settling: false,
     handSeed: null, commitment: null, deadlineTs: null,

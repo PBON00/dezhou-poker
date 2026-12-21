@@ -1,5 +1,21 @@
 'use strict';
 const RANK_NAMES = ['高牌', '一对', '两对', '三条', '顺子', '同花', '葫芦', '四条', '同花顺'];
+function rankLabel(r) { return r === 14 ? 'A' : r === 13 ? 'K' : r === 12 ? 'Q' : r === 11 ? 'J' : String(r); }
+// 具体牌型：一对9 / 一对K 一对9 / 三条Q / 顺子到J / 同花A高 / 葫芦：三条Q 一对9
+function detailedHandName(category, tie) {
+  const L = rankLabel;
+  switch (category) {
+    case 8: return tie[0] === 14 ? '皇家同花顺' : '同花顺到' + L(tie[0]);
+    case 7: return '四条' + L(tie[0]);
+    case 6: return '葫芦：三条' + L(tie[0]) + ' 一对' + L(tie[1]);
+    case 5: return '同花' + L(tie[0]) + '高';
+    case 4: return '顺子到' + L(tie[0]);
+    case 3: return '三条' + L(tie[0]);
+    case 2: return '一对' + L(tie[0]) + ' 一对' + L(tie[1]);
+    case 1: return '一对' + L(tie[0]);
+    default: return '高牌' + L(tie[0]);
+  }
+}
 function straightHighFromRanks(uniqueDesc) {
   const set = new Set(uniqueDesc);
   for (let i = 0; i + 4 < uniqueDesc.length; i++) {
@@ -68,7 +84,7 @@ function evaluate5(cards) {
   while (tie.length < 5) tie.push(0);
   let score = category;
   for (let i = 0; i < 5; i++) score = score * 15 + tie[i];
-  return { score, category, name: RANK_NAMES[category] };
+  return { score, category, name: detailedHandName(category, tie) };
 }
 function evaluate(cards) {
   if (!Array.isArray(cards) || cards.length < 5 || cards.length > 7) {

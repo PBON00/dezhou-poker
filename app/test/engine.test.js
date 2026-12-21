@@ -41,7 +41,15 @@ test('牌型判定顺序与细节', () => {
   assert.strictEqual(sf.category,8); assert.strictEqual(quads.category,7); assert.strictEqual(full.category,6);
   assert.strictEqual(flush.category,5); assert.strictEqual(straight.category,4); assert.strictEqual(trips.category,3);
   assert.strictEqual(twoPair.category,2); assert.strictEqual(pair.category,1); assert.strictEqual(high.category,0);
-  assert.strictEqual(sf.name,'同花顺');
+  assert.strictEqual(sf.name,'皇家同花顺');
+  assert.strictEqual(quads.name,'四条A');
+  assert.strictEqual(full.name,'葫芦：三条A 一对K');
+  assert.strictEqual(flush.name,'同花A高');
+  assert.strictEqual(straight.name,'顺子到A');
+  assert.strictEqual(trips.name,'三条A');
+  assert.strictEqual(twoPair.name,'一对A 一对K');
+  assert.strictEqual(pair.name,'一对A');
+  assert.strictEqual(high.name,'高牌A');
 
   const wheel = evaluate(cards(['Ac','2d','3h','4s','5c','Kd','Qd']));
   const six = evaluate(cards(['6c','2d','3h','4s','5c','Kd','Qd']));

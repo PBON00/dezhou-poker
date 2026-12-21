@@ -550,6 +550,279 @@ tr.meRow .standNet{font-size:26px!important}
   .controls .row{gap:3px}
 }
 /* === mobile-fix:end === */
+/* ===== 追加覆盖：结算底牌 + 座位底牌放大 ===== */
+/* 通用防挤压 */
+body .banner .rankList .pRow .pLeft,
+body .seat .pLeft{
+  min-width:0;flex:1 1 auto;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;
+}
+body .banner .rankList .pRow .pNet{
+  flex:0 0 auto;white-space:nowrap;
+}
+body .banner .rankList .pRow .pHole,
+body .seat .cards .card.mini{
+  flex:0 0 auto;flex-shrink:0;box-sizing:border-box;
+}
+
+/* --- 桌面：结算底牌 34x48，座位底牌 26x37 --- */
+body .banner .rankList{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:6px 12px;align-items:stretch;
+}
+body .banner .rankList .pRow{
+  display:flex;align-items:center;gap:10px;
+  min-height:60px;padding:6px 10px;box-sizing:border-box;
+}
+body .banner .rankList .pRow .pHole{
+  display:flex;gap:4px;align-items:center;
+}
+body .banner .rankList .pRow .pHole .card.mini{
+  width:34px;height:48px;position:relative;
+}
+body .banner .rankList .pRow .pHole .card.mini .tl{
+  left:3px;top:2px;min-width:15px;
+  font-size:11px;line-height:1.1;text-align:center;
+}
+body .banner .rankList .pRow .pHole .card.mini .br{
+  right:3px;bottom:2px;min-width:15px;
+  font-size:11px;line-height:1.1;text-align:center;
+}
+body .banner .rankList .pRow .pHole .card.mini .mid .suitIcon{
+  width:18px;height:18px;font-size:18px;line-height:1;
+}
+body .banner .rankList .pRow .pHole .card.mini .tl .suitIcon,
+body .banner .rankList .pRow .pHole .card.mini .br .suitIcon{
+  width:8px;height:8px;font-size:8px;line-height:1;
+}
+body .seat .cards{height:37px;box-sizing:border-box;}
+body .seat .cards .card.mini{
+  width:26px;height:37px;position:relative;
+}
+body .seat .cards .card.mini .tl{
+  left:2px;top:1px;min-width:11px;
+  font-size:9px;line-height:1.1;text-align:center;
+}
+body .seat .cards .card.mini .br{
+  right:2px;bottom:1px;min-width:11px;
+  font-size:9px;line-height:1.1;text-align:center;
+}
+body .seat .cards .card.mini .mid .suitIcon{
+  width:13px;height:13px;font-size:13px;line-height:1;
+}
+body .seat .cards .card.mini .tl .suitIcon,
+body .seat .cards .card.mini .br .suitIcon{
+  width:6px;height:6px;font-size:6px;line-height:1;
+}
+
+/* --- 中小桌面 980x620：仍两列4行，收紧行距 --- */
+@media (max-width:1100px) and (min-height:501px){
+  body .banner .rankList{gap:4px 10px;}
+  body .banner .rankList .pRow{min-height:56px;padding:4px 8px;}
+}
+
+/* --- 手机竖屏 <=820px：结算 30x42 一列8行，座位 24x34 --- */
+@media (max-width:820px){
+  body .banner .rankList{
+    grid-template-columns:1fr;gap:4px;
+  }
+  body .banner .rankList .pRow{
+    min-height:52px;padding:5px 8px;gap:8px;
+  }
+  body .banner .rankList .pRow .pHole{gap:3px;}
+  body .banner .rankList .pRow .pHole .card.mini{
+    width:30px;height:42px;
+  }
+  body .banner .rankList .pRow .pHole .card.mini .tl{
+    left:3px;top:2px;min-width:13px;font-size:10px;
+  }
+  body .banner .rankList .pRow .pHole .card.mini .br{
+    right:3px;bottom:2px;min-width:13px;font-size:10px;
+  }
+  body .banner .rankList .pRow .pHole .card.mini .mid .suitIcon{
+    width:16px;height:16px;font-size:16px;
+  }
+  body .banner .rankList .pRow .pHole .card.mini .tl .suitIcon,
+  body .banner .rankList .pRow .pHole .card.mini .br .suitIcon{
+    width:7px;height:7px;font-size:7px;
+  }
+  body .seat .cards{height:34px;}
+  body .seat .cards .card.mini{width:24px;height:34px;}
+  body .seat .cards .card.mini .tl{
+    left:2px;top:1px;min-width:10px;font-size:8px;
+  }
+  body .seat .cards .card.mini .br{
+    right:2px;bottom:1px;min-width:10px;font-size:8px;
+  }
+  body .seat .cards .card.mini .mid .suitIcon{
+    width:12px;height:12px;font-size:12px;
+  }
+  body .seat .cards .card.mini .tl .suitIcon,
+  body .seat .cards .card.mini .br .suitIcon{
+    width:6px;height:6px;font-size:6px;
+  }
+}
+
+/* --- 矮横屏：结算 26x37 两列4行，座位 20x28，压缩标题/bestFive/details --- */
+@media (max-height:500px) and (orientation:landscape){
+  body .banner{padding:6px 10px;box-sizing:border-box;}
+  body .banner .winTitle{
+    font-size:18px;line-height:1.1;margin:2px 0;
+  }
+  body .banner .bestFiveTitle{
+    font-size:12px;line-height:1.2;margin:2px 0;
+  }
+  body .banner .bestFive{
+    gap:4px;margin:2px 0;
+  }
+  body .banner .bestFive .card{
+    width:34px;height:48px;position:relative;
+    flex:0 0 auto;box-sizing:border-box;
+  }
+  body .banner .bestFive .card .tl{
+    left:2px;top:1px;min-width:12px;font-size:9px;line-height:1.1;
+  }
+  body .banner .bestFive .card .br{
+    right:2px;bottom:1px;min-width:12px;font-size:9px;line-height:1.1;
+  }
+  body .banner .bestFive .card .mid .suitIcon{
+    width:16px;height:16px;font-size:16px;line-height:1;
+  }
+  body .banner .bestFive .card .tl .suitIcon,
+  body .banner .bestFive .card .br .suitIcon{
+    width:7px;height:7px;font-size:7px;line-height:1;
+  }
+  body .banner .potBig{
+    font-size:16px;line-height:1.1;margin:2px 0;
+  }
+  body .banner .rankList{
+    grid-template-columns:1fr 1fr;gap:3px 10px;
+  }
+  body .banner .rankList .pRow{
+    min-height:43px;padding:3px 8px;gap:8px;
+  }
+  body .banner .rankList .pRow .pHole{gap:3px;}
+  body .banner .rankList .pRow .pHole .card.mini{
+    width:26px;height:37px;
+  }
+  body .banner .rankList .pRow .pHole .card.mini .tl{
+    left:2px;top:1px;min-width:12px;font-size:9px;
+  }
+  body .banner .rankList .pRow .pHole .card.mini .br{
+    right:2px;bottom:1px;min-width:12px;font-size:9px;
+  }
+  body .banner .rankList .pRow .pHole .card.mini .mid .suitIcon{
+    width:14px;height:14px;font-size:14px;
+  }
+  body .banner .rankList .pRow .pHole .card.mini .tl .suitIcon,
+  body .banner .rankList .pRow .pHole .card.mini .br .suitIcon{
+    width:6px;height:6px;font-size:6px;
+  }
+  body .banner details{
+    margin:2px 0;font-size:11px;line-height:1.25;
+  }
+  body .banner details summary{padding:2px 0;}
+  body .banner .nextHandBig{
+    min-height:42px;height:42px;box-sizing:border-box;
+    font-size:16px;line-height:1.2;padding:6px 12px;margin:4px 0 2px;
+  }
+  body .seat .cards{height:28px;}
+  body .seat .cards .card.mini{width:20px;height:28px;}
+  body .seat .cards .card.mini .tl{
+    left:1px;top:1px;min-width:9px;font-size:7px;
+  }
+  body .seat .cards .card.mini .br{
+    right:1px;bottom:1px;min-width:9px;font-size:7px;
+  }
+  body .seat .cards .card.mini .mid .suitIcon{
+    width:10px;height:10px;font-size:10px;
+  }
+  body .seat .cards .card.mini .tl .suitIcon,
+  body .seat .cards .card.mini .br .suitIcon{
+    width:5px;height:5px;font-size:5px;
+  }
+}
+
+
+/* === ui-audit-fix:start === */
+/* myArea: 筹码上/净输赢下堆叠在左，牌型大字在右 */
+.myInfo{display:flex;align-items:center;gap:22px;flex:1}
+.myIdHand{order:1}
+.myMoney{order:2;margin-left:auto;text-align:right}
+.myMoney{display:flex;flex-direction:column;gap:1px;flex:0 0 auto}
+.myStackRow{font-size:14px;color:var(--mut);white-space:nowrap}
+.myStackRow b{font-size:26px}
+#myNet{font-size:14px;color:var(--mut);white-space:nowrap}
+#myNet .myNetVal{font-size:26px}
+.myIdHand{display:flex;flex-direction:column;gap:1px;min-width:0}
+.myInfo #myName{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#myHandName{color:var(--acc);font-weight:800;font-size:24px;line-height:1.25;white-space:nowrap;font-family:var(--fontClear)}
+.myBusted{flex:1 1 100%}
+/* 座位紧凑防重叠：隐藏冗余机器人tag，信息行收紧 */
+.seat .tag.bot{display:none}
+.seat .avatar{width:22px;height:22px;flex-basis:22px}
+.seatInfoBar .stackTxt,.seatInfoBar .net{font-size:14px;line-height:1.25}
+.betCapsule{left:auto;right:2px;transform:translateY(-50%)}
+.pos1{left:15%;top:83%}.pos2{left:9.5%;top:50%}.pos3{left:15%;top:17%}
+.pos5{left:85%;top:17%}.pos6{left:90.5%;top:50%}.pos7{left:85%;top:83%}
+/* 结算牌型字放大 */
+.banner .pHandName{font-size:16px;font-weight:700;color:var(--acc);white-space:nowrap;flex:0 0 auto}
+.banner .bestFiveTitle{font-size:17px;margin-bottom:6px}
+/* 结算榜数字不换行 */
+#panel-stand table{width:100%;table-layout:fixed}
+#panel-stand td,#panel-stand th{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:5px 4px;font-size:13px}
+#panel-stand .standNet{font-size:16px!important}
+#panel-stand tr.meRow .standNet{font-size:20px!important}
+/* toast 不盖结算标题 */
+#toasts{z-index:110}
+.toast{font-size:12.5px;padding:4px 12px}
+.myCards .card.empty{opacity:.35}
+@media(max-width:820px){
+  .myInfo{gap:12px}
+  .myStackRow b,#myNet .myNetVal{font-size:20px}
+  .myStackRow,#myNet{font-size:12px}
+  #myHandName{font-size:20px}
+  .myInfo #myName{font-size:14px}
+  .board .card{width:36px;height:51px;flex-basis:36px}
+  .board .card .tl,.board .card .br{font-size:11px;min-width:15px}
+  .centerArea{width:72%}
+  .banner .pHandName{font-size:14px}
+  #toasts{top:58px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .myInfo{gap:10px}
+  .myStackRow b,#myNet .myNetVal{font-size:17px}
+  .myStackRow,#myNet{font-size:11px}
+  #myHandName{font-size:17px}
+  .myInfo #myName{font-size:13px}
+  .myCards .card.big .tl,.myCards .card.big .br{font-size:11px;min-width:14px;left:2px;top:1px}
+  .myCards .card.big .br{right:2px;bottom:1px;left:auto;top:auto}
+  .myCards .card.big .mid .suitIcon{width:20px;height:20px}
+  .myCards .card.big .tl .suitIcon,.myCards .card.big .br .suitIcon{width:8px;height:8px}
+  .controls button{font-size:11px;padding:4px 5px}
+  .banner .pHandName{font-size:13px}
+}
+#panel-stand th:nth-child(1),#panel-stand td:nth-child(1){width:34px}
+#panel-stand th:nth-child(3),#panel-stand td:nth-child(3){width:76px}
+#panel-stand th:nth-child(4),#panel-stand td:nth-child(4){width:82px}
+#emojiRow button{min-width:0;font-size:15px;padding:5px 0}
+@media(max-width:820px){
+  .banner .pRow{font-size:13.5px}
+  .banner .pHandName{font-size:13px}
+  .seat .nm{font-size:11px}
+}
+/* === ui-audit-fix:end === */
+
+/* 合并修正: 结算不透明防幽灵牌影, 倒计时放大不重叠 */
+.banner{background:#1b2320;isolation:isolate}
+.banner .dimCard{opacity:.72}
+#myTimerText{font-size:28px;line-height:1.25}
+.myTimerOuter{height:16px;margin-top:6px}
+.seat .timerText{font-size:12px;bottom:-14px;padding:1px 7px;z-index:6}
+@media(max-width:820px){#myTimerText{font-size:24px}.myTimerOuter{height:14px}}
+@media(max-height:500px) and (orientation:landscape){#myTimerText{font-size:17px}.myTimerOuter{height:9px;margin-top:3px}}
+.controls .row{flex-wrap:wrap}
+.controls .row button{flex:1 1 auto;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -611,6 +884,8 @@ tr.meRow .standNet{font-size:26px!important}
       <option value="30" selected>行动时间 30 秒</option>
       <option value="60">行动时间 60 秒</option>
     </select>
+    <label style="display:block;margin-top:10px;font-size:14px"><input type="checkbox" id="botAiCreate" style="width:auto"> 机器人 AI 模式（大模型决策，默认关）</label>
+    <div class="hint" style="margin-top:4px">服务器未配置时自动走规则机器人；进房后房主仍可切换。</div>
     <div style="height:10px"></div>
     <button id="createBtn" class="primary" style="width:100%;min-height:50px;font-size:15px">创建并进入</button>
   </div>
@@ -658,6 +933,7 @@ tr.meRow .standNet{font-size:26px!important}
           <button id="startBtn" class="primary hidden">开始牌局</button>
           <button id="addBotBtn" class="hidden">＋ 机器人</button>
           <button id="removeBotBtn" class="hidden">－ 机器人</button>
+          <button id="botAiBtn" class="hidden">机器人AI：关</button>
         </div>
         <div class="row" style="margin-top:8px">
           <button id="sitOutBtn" class="ghost">坐出 / 回来</button>
@@ -683,10 +959,14 @@ tr.meRow .standNet{font-size:26px!important}
       <div class="myArea">
         <div id="myCards" class="myCards"></div>
         <div class="myInfo">
-          <div id="myName">-</div>
-          <div>筹码 <b id="myStack">0</b></div>
-          <div id="myNet">本场净输赢 0</div>
-          <div id="myHandName" style="color:var(--acc);font-weight:700;font-size:13px"></div>
+          <div class="myMoney">
+            <div class="myStackRow">筹码 <b id="myStack">0</b></div>
+            <div id="myNet">本场净输赢 0</div>
+          </div>
+          <div class="myIdHand">
+            <div id="myName">-</div>
+            <div id="myHandName"></div>
+          </div>
           <div id="myBusted" class="myBusted hidden">筹码已输光，等待房主重置本场</div>
         </div>
       </div>
@@ -1107,13 +1387,14 @@ function renderState(m){
   $("roomCode").textContent=room.code||"----";
   $("roomCode").dataset.code=room.code||"";
   const actSec=getActionSeconds(m);
-  $("roomInfo").textContent="盲注 "+fmt(room.smallBlind||0)+"/"+fmt(room.bigBlind||0)+" · 行动 "+actSec+" 秒";
+  $("roomInfo").textContent="盲注 "+fmt(room.smallBlind||0)+"/"+fmt(room.bigBlind||0)+" · 行动 "+actSec+" 秒"+(room.botAi?" · 机器人AI开":"");
   const isHost=typeof you.isHost==="boolean"?you.isHost:!!(room.host&&myNickname&&room.host===myNickname);
   const seatedCount=seats.filter(s=>s&&s.nickname).length;
   const eligibleCount=seats.filter(s=>s&&s.nickname&&!s.sittingOut&&!s.busted&&Number(s.stack||0)>0).length;
   $("startBtn").classList.toggle("hidden",!isHost);
   $("addBotBtn").classList.toggle("hidden",!isHost);
   $("removeBotBtn").classList.toggle("hidden",!isHost);
+  const botAiBtn=$("botAiBtn");if(botAiBtn){botAiBtn.classList.toggle("hidden",!isHost);if(room.botAiExpired){botAiBtn.textContent="机器人AI：已到期";botAiBtn.disabled=true}else if(!room.botAiAvailable){botAiBtn.textContent="机器人AI：未配置";botAiBtn.disabled=true}else{botAiBtn.textContent=room.botAi?"机器人AI：开":"机器人AI：关";botAiBtn.disabled=false}}
   const resetBtn=$("resetBtn");if(resetBtn)resetBtn.classList.toggle("hidden",!isHost);
   const showNext=!hand&&!!m.lastResult;
   const nh2=$("nextHandBtn2");if(nh2)nh2.classList.toggle("hidden",!showNext);
@@ -1464,7 +1745,7 @@ function showResult(r){
       left.appendChild(ft);
     }
     if(handName){
-      const hn=document.createElement("span");hn.style.cssText="font-size:12px;color:var(--acc);white-space:nowrap;flex:0 0 auto";hn.textContent=handName;
+      const hn=document.createElement("span");hn.className="pHandName";hn.textContent=handName;
       left.appendChild(hn);
     }
     const netEl=document.createElement("span");netEl.className="pNet "+(netVal>0?"win":netVal<0?"lose":"zero");
@@ -1599,7 +1880,7 @@ document.addEventListener("keydown",e=>{
 });
 $("logoutBtn").addEventListener("click",()=>{try{if(state&&ws&&ws.readyState===1)send({type:"leaveRoom"})}catch(e){}manualClose=true;pendingLogin=null;pendingResume=false;if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}try{if(ws)ws.close()}catch(e){}ws=null;token="";lsDel("px_token");loggedIn=false;state=null;legal=null;actionLocked=false;hideResult(true);showScreen("login");toast("已退出登录")});
 $("createBtn").addEventListener("click",()=>{
-  send({type:"createRoom",smallBlind:Number($("smallBlind").value)||2500,bigBlind:Number($("bigBlind").value)||5000,startChips:Number($("startChips").value)||500000,actionSeconds:Number($("actionSeconds").value)||30});
+  send({type:"createRoom",smallBlind:Number($("smallBlind").value)||2500,bigBlind:Number($("bigBlind").value)||5000,startChips:Number($("startChips").value)||500000,actionSeconds:Number($("actionSeconds").value)||30,botAi:!!$("botAiCreate").checked});
 });
 $("joinBtn").addEventListener("click",()=>{
   const code=$("joinCode").value.trim();if(!/^\d{6}$/.test(code)){toast("请输入6位数字邀请码",true);return}
@@ -1626,6 +1907,7 @@ function doStartHand(){
 $("startBtn").addEventListener("click",doStartHand);
 const overlayEl=$("startBtnOverlay");if(overlayEl)overlayEl.addEventListener("click",doStartHand);
 $("addBotBtn").addEventListener("click",()=>send({type:"addBot"}));
+$("botAiBtn").addEventListener("click",()=>{const r=state&&state.room;if(!r||!r.botAiAvailable)return;send({type:"setBotAi",value:!r.botAi})});
 $("removeBotBtn").addEventListener("click",()=>send({type:"removeBot"}));
 $("sitOutBtn").addEventListener("click",()=>{
   const cur=state&&state.you?!!state.you.sittingOut:false;send({type:"sitOut",value:!cur});
