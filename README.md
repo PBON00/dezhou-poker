@@ -28,7 +28,7 @@
 
 #### 开局简单
 
-- **昵称 + PIN 登录**：首次输入自动建号，之后用相同昵称 + PIN 登录同一账号，战绩与历史记录保留；浏览器本地保存 token，断线重连自动恢复。
+- **直接进大厅**：打开页面直接进大厅，进房自动成为玩家一/二/三；浏览器自动保存看不见的访客身份，断线重连自动回座，个人战绩与历史记录按此身份保留（清浏览器数据＝新玩家）。
 - **邀请码进房**：房主建房得到一个 6 位数字邀请码，朋友只输入邀请码即可加入，无需房间密码；界面上的复制按钮只复制这 6 位数字，发给朋友即可。
 - **最多 8 人**：标准 8 人桌，朋友少时机器人可补位陪练。
 - **改得动默认值**：房主建房时可调整每人筹码、大小盲注与行动时间。
@@ -44,18 +44,18 @@
 
 #### 朋友局特色
 
-- **底牌可见规则（本项目特色）**：在局且未弃牌的玩家看不到别人的底牌；当一名玩家弃牌或坐出观战后，可实时看到当前在局者的底牌；到达摊牌时，全员底牌公开。
+- **底牌可见规则**：每人只看自己底牌；在局且未弃牌的玩家看不到别人的底牌；弃牌、输光或坐出旁观后也看不到他人底牌；只有摊牌时未弃牌者公开底牌，未摊牌结束时不亮赢家底牌。服务端已过滤下发。
 - **补码规则**：牌局进行中不能补码，输光只能坐出观战；房主可点击「重置本场」，全员恢复为等额筹码并清零本场结算。
 - **机器人陪练**：机器人自动补位，四种风格轮转：紧凶、松凶、跟注站、均衡；机器人同样不自动补码。
 - **桌内社交**：桌内聊天、8 个快捷表情、提示音开关、动效开关（发牌、翻牌、筹码飞入底池 / 飞向赢家、赢家发光、结算数字滚动）；系统开启「减少动态效果」时，动效默认关闭。
 - **四套主题**：页面背景与牌桌成套切换，一键换装。
-- **结算一页弹窗**：排名 + 全员底牌缩略图 + 牌型 + 大号净输赢；下方高亮赢家的最佳五张牌（无关牌变暗）；10 秒自动进入下一手，或点按钮立即继续。
+- **结算一页弹窗**：排名 + 底牌缩略图 + 牌型 + 大号净输赢；摊牌时显示未弃牌者底牌，未摊牌结束时不亮赢家底牌，下方高亮赢家的最佳五张牌（无关牌变暗）；10 秒自动进入下一手，或点按钮立即继续。
 
 #### 公平与数据
 
 - **可验证发牌**：每手开局前公布 seed 承诺哈希，牌局结束后揭示 seed，任何人都能验算本手发牌是否未被中途更改。
-- **三类记录**：本场结算榜、历史战绩、排行榜。
-- **SQLite 持久化**：账号与历史数据保存在 `data/` 目录（Docker 内为 `/data/poker.db`）。
+- **两类记录**：本场结算榜、个人战绩与牌局记录。
+- **SQLite 持久化**：访客战绩与历史数据保存在 `data/` 目录（Docker 内为 `/data/poker.db`）。
 - **页内教程**：点击「教程 / 牌型」覆盖层即可在局内查看，不离桌学习牌型与规则；详细版见 [docs/教程.md](docs/教程.md)。
 
 #### 轻量好部署
@@ -92,11 +92,11 @@ node app/server.js
 
 ### 玩法步骤
 
-1. **登录**：输入昵称并设置 PIN，首次会自动创建账号；下次用相同昵称 + PIN 登录即可恢复战绩。
+1. **进大厅**：打开页面直接进大厅，进房自动成为玩家一/二/三即可开局；浏览器自动保存访客身份，断线回座后自动恢复个人战绩。
 2. **建房或进房**：房主创建房间（可在此修改筹码、盲注、行动时间），得到 6 位数字邀请码；朋友在大厅输入邀请码加入。
 3. **发牌开局**：人齐即可开打（机器人可补位）。每手开始前系统公布 seed 承诺哈希。
 4. **下注四轮**：翻牌前、翻牌、转牌、河牌依次下注，可用快捷下注或预选操作；行动时间为 30 秒（可选 10 / 15 / 20 / 30 / 60 秒）。
-5. **摊牌与结算**：摊牌时全员底牌公开，弹窗展示排名、每人底牌与牌型、净输赢，并高亮赢家最佳五张；10 秒后自动下一手，或点按钮继续。
+5. **摊牌与结算**：摊牌时未弃牌者底牌公开，未摊牌结束时不亮赢家底牌；弹窗展示排名、底牌（按可见规则）与牌型、净输赢，并高亮赢家最佳五张；10 秒后自动下一手，或点按钮继续。
 
 ### 规则要点
 
@@ -111,7 +111,7 @@ node app/server.js
 | 预选操作 | 预弃牌；预跟注 / 过牌（有人加注自动取消预跟注） |
 | 超时 | 能过牌自动过牌，不能过牌自动弃牌 |
 | 补码 | 牌局内不能补码，输光坐出观战；房主「重置本场」全员恢复等额并清零结算；机器人不自动补码 |
-| 底牌可见 | 在局未弃牌者看不到别人底牌；弃牌或坐出观战后可实时看到在局者底牌；摊牌时全员公开 |
+| 底牌可见 | 每人只看自己底牌；在局未弃牌者看不到别人底牌；弃牌/输光/坐出旁观也看不到他人底牌；摊牌时仅未弃牌者公开，未摊牌结束不亮赢家 |
 | 牌型提示 | 仅自己可见 |
 | 公平发牌 | 开局前 seed 承诺哈希，结束后揭示 seed 可验算 |
 
@@ -125,7 +125,7 @@ node app/server.js
 - **僵尸回收**：30 分钟无活动自动回收；活跃牌局只要有人在线就不会误杀。
 - **邀请码失效与不复用**：房间销毁后邀请码立即失效，且 24 小时内不复用。
 - **房主转移**：房主离开或断线、且桌上有其他在线真人时，房主自动转移给其他真人；原房主重连不夺回房主。
-- **重启影响**：服务器 / 容器重启后，房间与邀请码全部失效，需要重新建房；账号与战绩保存在 `data/` 中，不受影响。
+- **重启影响**：服务器 / 容器重启后，房间与邀请码全部失效，需要重新建房；访客战绩保存在 `data/` 中，不受影响。
 
 ### 配置（环境变量）
 
@@ -139,14 +139,13 @@ node app/server.js
 | `DESTROYED_CODE_TTL_MS` | `86400000` | 已销毁邀请码不复用的时长（24 小时） |
 | `MAX_ROOMS` | `200` | 房间数量上限 |
 | `MAX_CLIENTS` | `500` | 连接数量上限 |
-| `TOKEN_TTL_MS` | `2592000000` | 登录 token 有效期（30 天） |
-| `DB_RETENTION_DAYS` | `90` | 历史记录保留天数（不删除账号） |
+| `DB_RETENTION_DAYS` | `90` | 历史记录保留天数（不删除访客战绩） |
 | `DB_CLEANUP_MS` | `21600000` | 数据库清理间隔（6 小时） |
 
 ### 常见问题（FAQ）
 
 **Q：朋友怎么加入我的房间？**
-A：你建房后把 6 位数字邀请码发给朋友（界面上的复制按钮只复制这 6 位数字），朋友打开页面登录后在大厅输入邀请码即可加入。没有房间密码这一说，邀请码就是入场凭证，请只发给你认识的人。
+A：你建房后把 6 位数字邀请码发给朋友（界面上的复制按钮只复制这 6 位数字），朋友打开页面直接进大厅后输入邀请码即可加入。没有房间密码这一说，邀请码就是入场凭证，请只发给你认识的人。
 
 **Q：筹码输光了怎么办？**
 A：牌局进行中不能补码，输光后只能坐出观战。如果全桌都想继续，房主可以点击「重置本场」，全员恢复为建房时的等额筹码，本场结算清零。
@@ -155,16 +154,16 @@ A：牌局进行中不能补码，输光后只能坐出观战。如果全桌都�
 A：房间销毁后邀请码立即作废，且 24 小时内不会被分配给任何新房间。真人全离开、仅剩机器人、全员断线超过 60 秒宽限、或 30 分钟无活动被回收时都会触发销毁。遇到失效时让房主重新建房并发新码即可。
 
 **Q：服务器重启后房间怎么没了？**
-A：房间只存在内存里，重启（包括容器重建）后房间和邀请码全部失效，需要重新建房。账号和历史战绩存在 `data/` 的 SQLite 文件里，重启不丢失。
+A：房间只存在内存里，重启（包括容器重建）后房间和邀请码全部失效，需要重新建房。访客战绩和历史记录存在 `data/` 的 SQLite 文件里，重启不丢失。
 
 **Q：可以部署到公网让朋友远程加入吗？**
 A：可以。网页版对手机、电脑都友好。需要注意反代（Nginx、Caddy 等）必须支持 WebSocket 转发并允许长连接，否则实时牌局会断线。部署细节见 [README-部署说明.md](README-部署说明.md)。
 
 **Q：数据存哪里？怎么备份？**
-A：账号与历史记录存放在 `DB_PATH` 指向的 SQLite 文件（默认 `./data/poker.db`，Docker 内为 `/data/poker.db`，对应宿主机的 `data/` 目录）。备份时停掉服务后复制整个 `data/` 目录即可；恢复时把目录放回原位再启动。
+A：访客战绩与历史记录存放在 `DB_PATH` 指向的 SQLite 文件（默认 `./data/poker.db`，Docker 内为 `/data/poker.db`，对应宿主机的 `data/` 目录）。备份时停掉服务后复制整个 `data/` 目录即可；恢复时把目录放回原位再启动。
 
-**Q：PIN 忘了怎么办？**
-A：如实说明：PIN 无法找回，系统不收集也不验证任何找回信息。如果忘记了，只能换一个昵称重新建号，旧昵称的战绩无法转移。建议把 PIN 记在自己的密码管理器里，不要使用重要密码。
+**Q：清了浏览器数据怎么办？**
+A：个人战绩按浏览器访客身份保存，清浏览器数据或换浏览器等于新玩家，旧战绩不转移、无法找回，请勿随意清除本游戏的浏览器数据。
 
 ### 测试
 
@@ -188,7 +187,7 @@ node app/test/sim.js
 │   └── test/
 │       ├── engine.test.js # 规则引擎测试
 │       └── sim.js         # 模拟对局脚本
-├── data/                  # SQLite 数据目录（账号与战绩）
+├── data/                  # SQLite 数据目录（访客战绩）
 ├── docs/
 │   ├── 教程.md            # 文档版教程：牌型与玩法说明
 │   └── screenshots/       # README 截图
@@ -234,7 +233,7 @@ A self-hosted, friends-play Texas Hold'em poker web app: open it in a browser an
 
 #### Quick to start
 
-- **Nickname + PIN login**: first login auto-creates your account; the same nickname + PIN always maps to the same account with stats preserved. A local token in the browser enables reconnect after a disconnect.
+- **Straight into the lobby**: open the page and enter the lobby directly; joining a room makes you Player One/Two/Three automatically. The browser silently saves an invisible visitor identity for reconnect/resume and personal stats (clearing browser data = a new player).
 - **Code-only rooms**: the host creates a room and gets a 6-digit invite code; friends join by entering only that code — no room password. The copy button copies just the 6-digit code.
 - **Up to 8 players**: a standard 8-handed table; bots can fill empty seats.
 - **Custom defaults at creation**: the host can change starting chips, blinds, and action time when creating a room.
@@ -250,17 +249,17 @@ A self-hosted, friends-play Texas Hold'em poker web app: open it in a browser an
 
 #### Made for friends
 
-- **Hole-card visibility (house rule)**: players still in the hand see nobody else's cards; once you fold or sit out to spectate, you can see the live players' hole cards in real time; at showdown all hole cards are revealed.
+- **Hole-card visibility**: everyone sees only their own hole cards; players still in the hand cannot see others' cards; folding, busting out, or sitting out to spectate also cannot see others' cards; only non-folded players are revealed at showdown, and an unfinished showdown does not reveal the winner's cards. The server filters delivery.
 - **No mid-hand top-ups**: bust out and you spectate; the host's "Reset this session" restores everyone to equal chips and clears the session score. Bots never auto top up either.
 - **Practice bots**: auto-fill seats, rotating through four styles: tight-aggressive, loose-aggressive, calling station, balanced.
 - **Social table**: in-table chat, 8 quick emotes, sound toggle, animation toggle (dealing, card flips, chips flying to the pot / to the winner, winner glow, rolling settlement numbers; animations default to off when your system prefers reduced motion).
 - **Four themes**: page background and table change together as a set.
-- **One-page settlement**: rankings, everyone's hole cards thumbnails, hand names, big net win/loss figures; below, the winner's best five cards are highlighted (unused cards dimmed); next hand auto-starts after 10 seconds or on button tap.
+- **One-page settlement**: rankings, hole-card thumbnails per visibility rules, hand names, big net win/loss figures; at showdown non-folded players' cards are shown, while a hand ending without showdown does not reveal the winner's cards; below, the winner's best five cards are highlighted (unused cards dimmed); next hand auto-starts after 10 seconds or on button tap.
 
 #### Fairness & data
 
 - **Provably fair dealing**: a seed-commitment hash is published before each hand; the seed is revealed afterwards so anyone can verify the deal was not altered.
-- **Records**: current-session leaderboard, personal history, and all-time rankings.
+- **Records**: current-session settlement board, personal stats and hand history.
 - **SQLite persistence**: accounts and history are stored under `data/` (`/data/poker.db` inside Docker).
 - **In-page tutorial**: the "Guide / Hands" overlay can be opened mid-game without leaving the table; see [docs/教程.md](docs/教程.md) for the full document.
 
@@ -298,11 +297,11 @@ Then open <http://localhost:18089>.
 
 ### How to Play
 
-1. **Log in**: enter a nickname and PIN — an account is created automatically on first login; reuse the same nickname + PIN to restore your stats.
+1. **Enter the lobby**: open the page straight into the lobby and join/create a room as Player One/Two/Three automatically; the browser's visitor identity restores your seat and personal stats on reconnect.
 2. **Create or join a room**: the host creates a room (optionally changing chips, blinds, and action time) and shares the 6-digit invite code; friends enter the code in the lobby to join.
 3. **Deal**: play once your friends (or bots) are seated. A seed-commitment hash is published before every hand.
 4. **Bet four rounds**: preflop, flop, turn, river — with quick bets and pre-actions. The action clock defaults to 30 seconds (10 / 15 / 20 / 30 / 60 selectable).
-5. **Showdown & settlement**: all hole cards are revealed; the settlement dialog shows rankings, cards, hand names, and net results, highlighting the winner's best five cards. The next hand starts automatically after 10 seconds, or tap the button to continue immediately.
+5. **Showdown & settlement**: at showdown only non-folded players' hole cards are revealed, and a hand ending without showdown does not reveal the winner's cards; the settlement dialog shows rankings, cards per visibility rules, hand names, and net results, highlighting the winner's best five cards. The next hand starts automatically after 10 seconds, or tap the button to continue immediately.
 
 ### Rules Summary
 
@@ -317,7 +316,7 @@ Then open <http://localhost:18089>.
 | Pre-actions | Preset fold; preset call/check (auto-cancelled on a raise) |
 | Timeout | Auto-check if possible, otherwise auto-fold |
 | Top-ups | None mid-hand; bust = spectate. Host "Reset this session" restores equal chips and clears the session. Bots never auto top up |
-| Hole cards | Hidden from active players; visible in real time to folders/spectators; all revealed at showdown |
+| Hole cards | Each player sees only their own; folded/busted/spectators see nobody else's; non-folded revealed at showdown; winner not shown without showdown |
 | Hand hints | Visible only to yourself |
 | Fair dealing | Seed-commitment hash before the hand, seed revealed afterwards for verification |
 
@@ -345,14 +344,14 @@ Rooms live in server memory only — never in the database:
 | `DESTROYED_CODE_TTL_MS` | `86400000` | Destroyed invite codes are not reused for this long (24h) |
 | `MAX_ROOMS` | `200` | Maximum number of rooms |
 | `MAX_CLIENTS` | `500` | Maximum number of connections |
-| `TOKEN_TTL_MS` | `2592000000` | Login token lifetime (30 days) |
+
 | `DB_RETENTION_DAYS` | `90` | History retention in days (accounts are never deleted) |
 | `DB_CLEANUP_MS` | `21600000` | Database cleanup interval (6h) |
 
 ### FAQ
 
 **Q: How do my friends join my room?**
-A: Share the 6-digit invite code you get on room creation (the copy button copies only those 6 characters). Friends log in and enter the code in the lobby. There is no room password — the code is the key, so only share it with people you know.
+A: Share the 6-digit invite code you get on room creation (the copy button copies only those 6 characters). Friends open the page, enter the lobby, and enter the code. There is no room password — the code is the key, so only share it with people you know.
 
 **Q: I busted out. What now?**
 A: Top-ups are not allowed mid-hand, so you spectate. If everyone wants to keep playing, the host can press "Reset this session" to restore equal chips for all and clear the session score.
@@ -369,8 +368,8 @@ A: Yes — it works on phones and desktops. Just make sure any reverse proxy (e.
 **Q: Where is my data, and how do I back it up?**
 A: Accounts and history live in the SQLite file at `DB_PATH` (default `./data/poker.db`, `/data/poker.db` in Docker — the `data/` folder on the host). Stop the service and copy the whole `data/` directory to back up; restore by putting it back before starting again.
 
-**Q: I forgot my PIN. Can I recover it?**
-A: No. The PIN cannot be recovered — no recovery information is ever collected. If you forget it, register a new nickname; stats under the old nickname cannot be transferred. Store your PIN in your own password manager and don't reuse important passwords.
+**Q: What if I clear my browser data?**
+A: Personal stats are stored under the browser's visitor identity. Clearing browser data or switching browsers makes you a new player; old stats are not transferred and cannot be recovered, so avoid clearing this game's browser data.
 
 ### Testing
 

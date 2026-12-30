@@ -508,7 +508,7 @@ tr.meRow .standNet{font-size:26px!important}
   #emojiRow button{min-height:38px}
 }
 @media(max-height:500px) and (orientation:landscape){
-  #panel-chat.hidden,#panel-stand.hidden,#panel-history.hidden,#panel-rank.hidden{display:none!important}
+  #panel-chat.hidden,#panel-stand.hidden,#panel-history.hidden{display:none!important}
   .drawerToggle.mainToggle{display:flex!important}
 }
 @media(max-height:500px) and (orientation:landscape){
@@ -967,44 +967,14 @@ button{box-shadow:0 2px 5px rgba(0,0,0,.22)}
 .card.back{box-shadow:0 2px 6px rgba(0,0,0,.36),inset 0 0 0 3px rgba(255,255,255,.07)}
 .card.empty{box-shadow:inset 0 2px 6px rgba(0,0,0,.32)}
 input,select,textarea{box-shadow:inset 0 2px 5px rgba(0,0,0,.24)}
+@media (max-width:820px), (pointer:coarse) and (max-height:500px){#panel-chat,.drawerToggle.mainToggle .tabBtn[data-tab="chat"],#emojiRow{display:none!important}}
 </style>
 </head>
 <body>
 <div id="toasts"></div>
-<section id="loginScreen" class="screen">
-  <div style="font-size:28px;color:var(--acc)">♠♥♣♦</div>
-  <h1>德州扑克</h1>
-  <div class="sub">联机德州扑克 · 8 人桌<br>等额筹码 · 无真钱</div>
-  <div class="box">
-    <div style="font-weight:700;color:var(--acc);font-size:20px;line-height:1.45">登录 / 注册</div>
-    <label>昵称（首次输入将自动建号）</label>
-    <input id="nickname" maxlength="24" placeholder="例如：牌桌侠" autocomplete="nickname">
-    <label>PIN 密码（首次建号请记住）</label>
-    <input id="pin" type="password" maxlength="32" placeholder="PIN" autocomplete="current-password">
-    <div style="height:12px"></div>
-    <button id="loginBtn" class="primary" style="width:100%;min-height:50px;font-size:15px">进入大厅</button>
-    <div class="row" style="margin-top:10px">
-      <button class="tutorialBtn ghost">教程 / 牌型</button>
-      <button id="themeBtnLogin" class="ghost small">切换主题</button>
-    </div>
-    <div class="hint" style="margin-top:10px">打开页面会自动用本地 token 恢复登录。恢复失败将回到此页。</div>
-    <div id="myStats" class="stats hidden">
-      <div class="stat"><b id="stHands">0</b><span>历史手数</span></div>
-      <div class="stat"><b id="stNet">0</b><span>总净输赢</span></div>
-      <div class="stat"><b id="stPot">0</b><span>最大底池</span></div>
-    </div>
-  </div>
-  <div class="box">
-    <div style="font-weight:700;font-size:20px;line-height:1.45">玩法说明</div>
-    <p class="sub">每人等额初始筹码开局，房主开始牌局。公共牌 5 张，比较最大牌型。筹码输光不能补码，房主可重置本场。无真钱、无充值。验证发牌承诺与揭晓 seed 可在结算条查看。</p>
-    <div class="fontCredit">标题装饰字体 Fusion Pixel Font（OFL 1.1），正文使用系统清晰字体栈</div>
-    <div class="fontCredit">dezhou-poker v1.0.0 · MIT License</div>
-    <button class="tutorialBtn ghost small">教程 / 牌型</button>
-  </div>
-</section>
-<section id="lobbyScreen" class="screen hidden">
+<section id="lobbyScreen" class="screen">
   <h1 style="font-size:30px">大厅</h1>
-  <div class="sub">你好，<b id="helloName" style="color:var(--acc);font-weight:700"></b> <span id="connLobby" class="conn on">已连接</span></div>
+  <div class="sub">建房或输入邀请码加入，进房后自动分配玩家一、玩家二… <span id="connLobby" class="conn on">已连接</span></div>
   <button class="tutorialBtn" style="margin-top:10px">教程 / 牌型</button>
   <div id="myStats2" class="stats">
     <div class="stat"><b id="stHands2">0</b><span>历史手数</span></div>
@@ -1013,7 +983,7 @@ input,select,textarea{box-shadow:inset 0 2px 5px rgba(0,0,0,.24)}
   </div>
   <div class="box">
     <div style="font-weight:700;color:var(--acc);font-size:20px;line-height:1.45">创建房间</div>
-    <div class="hint" style="margin-top:8px">建房后生成邀请码，把邀请码发朋友，朋友登录后输入邀请码即可入房。</div>
+    <div class="hint" style="margin-top:8px">建房后生成邀请码，把邀请码发朋友，朋友打开页面输入邀请码即可入房，不用登录。</div>
     <div class="row">
       <div><label>小盲</label><input id="smallBlind" type="number" value="2500" min="1"></div>
       <div><label>大盲</label><input id="bigBlind" type="number" value="5000" min="1"></div>
@@ -1038,9 +1008,7 @@ input,select,textarea{box-shadow:inset 0 2px 5px rgba(0,0,0,.24)}
     <div style="height:10px"></div>
     <button id="joinBtn" style="width:100%;min-height:50px;font-size:15px">加入房间</button>
     <div class="row" style="margin-top:10px">
-      <button id="lbBtn" class="ghost">排行榜</button>
       <button id="themeBtnLobby" class="ghost">切换主题</button>
-      <button id="logoutBtn" class="ghost">退出登录</button>
     </div>
     <div class="row" style="margin-top:10px"><button class="tutorialBtn ghost">教程 / 牌型</button></div>
   </div>
@@ -1147,7 +1115,6 @@ input,select,textarea{box-shadow:inset 0 2px 5px rgba(0,0,0,.24)}
         <button data-tab="chat" class="tabBtn">聊天</button>
         <button data-tab="stand" class="tabBtn">结算榜</button>
         <button data-tab="history" class="tabBtn">记录</button>
-        <button data-tab="rank" class="tabBtn">排行</button>
       </div>
     </div>
     <aside class="rightCol">
@@ -1157,15 +1124,10 @@ input,select,textarea{box-shadow:inset 0 2px 5px rgba(0,0,0,.24)}
       </div>
       <div class="rightTabs">
         <button data-tab="history" class="tabBtn small ghost">记录</button>
-        <button data-tab="rank" class="tabBtn small ghost">排行</button>
       </div>
       <div id="panel-history" class="panelBox tabPanel">
         <div class="row" style="align-items:center"><div class="ptitle" style="margin:0">牌局记录</div><button id="refreshHistory" class="small ghost">刷新</button><button type="button" class="panelClose danger small">✕ 关闭</button></div>
         <div id="historyList" class="hint" style="margin-top:8px">暂无记录</div>
-      </div>
-      <div id="panel-rank" class="panelBox tabPanel hidden">
-        <div class="row" style="align-items:center"><div class="ptitle" style="margin:0">历史排行榜</div><button id="refreshRank" class="small ghost">刷新</button><button type="button" class="panelClose danger small">✕ 关闭</button></div>
-        <div id="rankList" style="margin-top:8px"></div>
       </div>
     </aside>
   </div>
@@ -1176,9 +1138,9 @@ input,select,textarea{box-shadow:inset 0 2px 5px rgba(0,0,0,.24)}
     <p>看完关掉即可继续，局内打开不掉线、不离桌。</p>
     <h2>1. 快速上手</h2>
     <ol>
-      <li>输入昵称 + PIN：首次自动建号，PIN 要记住，下次用同一昵称 + PIN 登录。</li>
+      <li>打开页面直接进大厅，不用注册登录；进房后按顺序自动叫玩家一、玩家二、玩家三。</li>
       <li>房主进大厅建房：默认小盲 2,500 / 大盲 5,000 / 每人 500,000 筹码（100 个大盲），房主可改；另设行动时间（10/15/20/30/60 秒）。建房后生成邀请码。</li>
-      <li>把邀请码发朋友；朋友登录后输入邀请码直接进房。牌桌顶部常驻邀请码，点「复制邀请码」只复制6位数字邀请码发朋友。</li>
+      <li>把邀请码发朋友；朋友打开页面输入邀请码直接进房。牌桌顶部常驻邀请码，点「复制邀请码」只复制6位数字邀请码发朋友。</li>
       <li>房主点「开始牌局」。最多 8 人，自己永远在正下方（座位 0）。</li>
     </ol>
     <h2>2. 筹码规则</h2>
@@ -1202,12 +1164,12 @@ input,select,textarea{box-shadow:inset 0 2px 5px rgba(0,0,0,.24)}
       <li>动效（发牌/翻牌/筹码飞/结算）可在操作区点「动效」开关。</li>
     </ul>
     <p>轮到你时：自己座位高亮边框 + 倒计时条。超时自动过牌（能过牌时）或弃牌。行动时间房主建房可选 10/15/20/30/60 秒。</p>
-    <h2>5. 朋友局看牌规则（弃牌 / 坐出后可见）</h2>
+    <h2>5. 朋友局看牌规则（每人只看自己底牌）</h2>
     <ul>
-      <li><b>仍在局、未弃牌时：看不到别人的底牌。</b>别人座位只显示牌背，你只能看到自己的两张底牌。</li>
-      <li><b>弃牌后：</b>本手弃牌的玩家，其两张手牌会实时亮出，牌桌上每个人都能看到（座位处显示两张小牌，弃牌座位会变灰）。</li>
-      <li><b>坐出观战后：</b>点「坐出」或输光坐出观战后，也能实时看到每个仍在局玩家的两张手牌，方便朋友局观战看牌；同时也能看到已弃牌者的手牌。</li>
-      <li>也就是说：朋友局是透明看牌——只有「还活着没弃牌」的人彼此看不到底牌；一旦弃牌或坐出观战，就不再保密，全桌可见其底牌（坐出者还能看其他活人的牌）。单机验证/保密对局靠摊牌结算显示。</li>
+      <li><b>每人只看自己底牌：仍在局、未弃牌时看不到别人的底牌。</b>别人座位只显示牌背，你只能看到自己的两张底牌。</li>
+      <li><b>弃牌后：</b>本手弃牌的玩家看不到其他人的底牌，自己的手牌也不会公开（弃牌座位会变灰）；弃牌者不会在摊牌中被公开底牌。</li>
+      <li><b>坐出观战后：</b>点「坐出」、输光坐出或坐出旁观后，同样看不到任何在局玩家的底牌，也看不到已弃牌者的底牌，只能看公共牌与牌桌状态。</li>
+      <li>也就是说：朋友局全程保密——每人只看自己底牌，弃牌/输光/坐出旁观也看不到他人底牌；只有摊牌时未弃牌者公开底牌比大小，未摊牌结束时不亮赢家底牌。服务端已过滤下发，他人底牌不会发到你的客户端。</li>
     </ul>
     <h2>6. 牌型速查（从大到小）</h2>
     <table>
@@ -1237,12 +1199,6 @@ input,select,textarea{box-shadow:inset 0 2px 5px rgba(0,0,0,.24)}
     </ul>
     <p class="hint">标题装饰字体 Fusion Pixel Font（OFL 1.1），正文为系统清晰字体栈</p>
     <button id="tutorialClose2" class="primary" style="width:100%;margin-top:10px">关闭教程，回到牌桌</button>
-  </div>
-</div>
-<div id="lbModal" class="modal hidden">
-  <div class="sheet">
-    <div class="row" style="align-items:center"><div style="font-weight:700;font-size:20px;line-height:1.45">排行榜</div><button id="lbClose" class="small danger" style="flex:0 0 80px">关闭</button></div>
-    <div id="lbList" style="margin-top:10px"></div>
   </div>
 </div>
 <script>
@@ -1290,17 +1246,20 @@ function applyTheme(){
 }
 function cycleTheme(){theme=THEMES[(THEMES.indexOf(theme)+1)%THEMES.length];lsSet("px_theme",theme);applyTheme();toast("主题："+THEME_NAMES[theme])}
 applyTheme();
-["themeBtnLogin","themeBtnLobby","themeBtnTable"].forEach(id=>{const e=$(id);if(e)e.addEventListener("click",cycleTheme)});
+["themeBtnLobby","themeBtnTable"].forEach(id=>{const e=$(id);if(e)e.addEventListener("click",cycleTheme)});
 document.querySelectorAll(".tutorialBtn").forEach(b=>b.addEventListener("click",()=>{$("tutorialModal").classList.remove("hidden")}));
 function closeTutorial(){$("tutorialModal").classList.add("hidden")}
 $("tutorialClose").addEventListener("click",closeTutorial);
 $("tutorialClose2").addEventListener("click",closeTutorial);
 $("tutorialModal").addEventListener("click",e=>{if(e.target===$("tutorialModal"))closeTutorial()});
-let ws=null,reconnectDelay=1000,manualClose=false,pendingResume=false,loggedIn=false,pendingLogin=null,reconnectTimer=null;
+let ws=null,reconnectDelay=300,manualClose=false,reconnectTimer=null;
 let _renderQueued=false,_pendingState=null,_lastStandSig="",_lastBoardSig="",_lastMyCardsSig="";function queueRender(m){_pendingState=m;if(_renderQueued)return;_renderQueued=true;requestAnimationFrame(()=>{try{const s=_pendingState;if(s)renderState(s);}catch(e){try{toast("界面更新异常，已恢复",true)}catch(_){}}finally{_renderQueued=false;_pendingState=null;}});}
 
-let token=lsGet("px_token")||"";
-let myNickname=lsGet("px_nick")||"";
+function _genGuestToken(){try{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID().replace(/-/g,"")}catch(e){}try{const a=new Uint8Array(16);crypto.getRandomValues(a);return [...a].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return String(Date.now())+Math.random()}}
+let token=lsGet("px_guest_token")||"";
+if(!token||token.length<16){token=_genGuestToken();while(token.length<32)token+=_genGuestToken();lsSet("px_guest_token",token)}
+lsDel("px_token");lsDel("px_nick");
+let myNickname="";
 let state=null,legal=null,actionLocked=false,lastResultKey="",dismissedResultKey="",resultTimer=null;
 let raiseOpen=false;
 let startLocked=false;
@@ -1369,7 +1328,6 @@ let _lastScreen="";
 function showScreen(name){
   if(name===_lastScreen&&name==="table"){$("actionBar").classList.toggle("hidden",!(legal||(state&&state.hand)));return}
   _lastScreen=name;
-  $("loginScreen").classList.toggle("hidden",name!=="login");
   $("lobbyScreen").classList.toggle("hidden",name!=="lobby");
   $("tableScreen").classList.toggle("hidden",name!=="table");
   $("actionBar").classList.toggle("hidden",!(name==="table"&&(legal||(state&&state.hand))));
@@ -1383,22 +1341,45 @@ function send(obj){
   if(!ws||ws.readyState!==1){toast("未连接，正在重连…",true);connect();return false}
   try{ws.send(JSON.stringify(obj));return true}catch(e){return false}
 }
+const NGROK_WS_URL=""; // optional: set your own wss tunnel URL to enable fast lane
+let ngrokBadUntil=0;
 function connect(){
   if(ws&&(ws.readyState===0||ws.readyState===1))return;
   const proto=location.protocol==="https:"?"wss:":"ws:";
-  const url=proto+"//"+location.host+"/";
-  try{ws=new WebSocket(url)}catch(e){scheduleReconnect();return}
+  const useNgrok=location.protocol==="https:"&&NGROK_WS_URL&&Date.now()>=ngrokBadUntil;
+  const url=useNgrok?NGROK_WS_URL:proto+"//"+location.host+"/";
+  let fallbackDone=false;
+  let opened=false;
+  let ngrokTimer=null;
+  const fallback=()=>{
+    if(fallbackDone||opened)return;
+    fallbackDone=true;
+    if(ngrokTimer){clearTimeout(ngrokTimer);ngrokTimer=null}
+    ngrokBadUntil=Date.now()+5*60*1000;
+    const s=ws;ws=null;
+    if(s){s.onopen=null;s.onmessage=null;s.onclose=null;s.onerror=null;try{s.close()}catch(e){}}
+    if(!manualClose)connect();
+  };
+  try{ws=new WebSocket(url)}catch(e){if(useNgrok&&!fallbackDone){fallbackDone=true;ngrokBadUntil=Date.now()+5*60*1000;connect()}else scheduleReconnect();return}
+  if(useNgrok)ngrokTimer=setTimeout(fallback,2000);
   ws.onopen=()=>{
-    reconnectDelay=1000;setConn(true);
-    if(pendingLogin){const p=pendingLogin;pendingLogin=null;if(!send(p))pendingLogin=p;}
-    else if(token){pendingResume=true;send({type:"resume",token})}
+    opened=true;
+    if(useNgrok){if(ngrokTimer){clearTimeout(ngrokTimer);ngrokTimer=null}ngrokBadUntil=0}
+    reconnectDelay=300;setConn(true);
+    send({type:"guest",token});
   };
   ws.onmessage=ev=>{
     let m;try{m=JSON.parse(ev.data)}catch(e){return}
     handle(m);
   };
-  ws.onclose=()=>{setConn(false);if(!manualClose)scheduleReconnect()};
-  ws.onerror=()=>{try{ws.close()}catch(e){}};
+  ws.onclose=()=>{
+    if(useNgrok&&!opened&&!manualClose){fallback();return}
+    setConn(false);if(!manualClose)scheduleReconnect()
+  };
+  ws.onerror=()=>{
+    if(useNgrok&&!opened){fallback();return}
+    try{ws.close()}catch(e){}
+  };
 }
 function scheduleReconnect(){
   setConn(false);
@@ -1406,29 +1387,26 @@ function scheduleReconnect(){
   if(manualClose)return;
   const base=reconnectDelay,delay=base+Math.random()*base*0.5;
   reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(!manualClose)connect()},delay);
-  reconnectDelay=Math.min(15000,reconnectDelay*2);
+  reconnectDelay=Math.min(8000,reconnectDelay*2);
 }
-window.addEventListener("online",()=>{if(!manualClose&&(!ws||(ws.readyState!==1&&ws.readyState!==0)))connect()});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!manualClose&&(!ws||(ws.readyState!==1&&ws.readyState!==0)))connect()});
-function cleanupRoomState(){$("actionBar").classList.add("hidden");legal=null;state=null;actionLocked=false;prevIsMyTurn=false;hideResult(true);showScreen(loggedIn?"lobby":"login");$("helloName").textContent=myNickname;}
+function reconnectNow(){if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}reconnectDelay=300;if(!manualClose&&(!ws||(ws.readyState!==1&&ws.readyState!==0)))connect()}
+window.addEventListener("online",reconnectNow);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")reconnectNow()});
+function cleanupRoomState(){$("actionBar").classList.add("hidden");legal=null;state=null;actionLocked=false;prevIsMyTurn=false;hideResult(true);myNickname="";showScreen("lobby");}
 function handle(m){try{
   if(!m||!m.type)return;
   switch(m.type){
-    case "loginOk":{
-      pendingResume=false;pendingLogin=null;loggedIn=true;
-      if(m.token){token=m.token;lsSet("px_token",token)}
-      if(m.nickname){myNickname=m.nickname;lsSet("px_nick",m.nickname);$("nickname").value=m.nickname}
-      updateStats(m.stats);showScreen("lobby");$("helloName").textContent=myNickname;
+    case "guestOk":{
+      if(m.token){token=m.token;lsSet("px_guest_token",token)}
+      updateStats(m.stats);if(!state)showScreen("lobby");
       break}
-    case "roomState":{pendingResume=false;loggedIn=true;actionLocked=false;state=m;legal=m.legal||null;queueRender(m);break}
+    case "roomState":{actionLocked=false;state=m;legal=m.legal||null;queueRender(m);break}
 
     case "chat":{addChat(m.nickname,m.text,m.ts);break}
     case "notice":{toast(m.message||"");break}
     case "error":{
-      if(pendingResume){pendingResume=false;pendingLogin=null;token="";lsDel("px_token");showScreen("login")}
       startLocked=false;
       toast(m.message||"出错了",true);break}
-    case "leaderboard":{renderLeaderboard(m.rows);break}
     case "history":{renderHistory(m.rows);break}
     case "leftRoom":{cleanupRoomState();break}
     case "roomClosed":{cleanupRoomState();toast(m.message||"房间已关闭");break}
@@ -1438,25 +1416,8 @@ function handle(m){try{
 function updateStats(s){
   if(!s)return;
   const h=s.hands||0,n=s.net||0,p=s.biggestPot||0;
-  [["stHands",h],["stNet",netFmt(n)],["stPot",fmt(p)],["stHands2",h],["stNet2",netFmt(n)],["stPot2",fmt(p)]].forEach(([id,v])=>{const e=$(id);if(e)e.textContent=v});
-  const ms=$("myStats");if(ms)ms.classList.remove("hidden");
-  const c=n>0?"pos":(n<0?"neg":"");["stNet","stNet2"].forEach(id=>{const e=$(id);if(e)e.className=c});
-}
-function renderLeaderboard(rows){
-  const mk=container=>{
-    if(!rows||!rows.length){container.textContent="暂无数据";return}
-    const tb=document.createElement("table");
-    tb.innerHTML="<tr><th>#</th><th>昵称</th><th>手数</th><th>净输赢</th><th>最大底池</th></tr>";
-    const sorted=[...rows].sort((a,b)=>(b.net||0)-(a.net||0));
-    sorted.forEach((r,i)=>{
-      const tr=document.createElement("tr");
-      const td=(v,cls)=>{const c=document.createElement("td");c.textContent=v;if(cls)c.className=cls;return c};
-      tr.append(td(i+1),td(r.nickname||"-"),td(fmt(r.hands||0)),td(netFmt(r.net||0),(r.net>0?"pos":r.net<0?"neg":"")),td(fmt(r.biggestPot||0)));
-      tb.appendChild(tr);
-    });
-    container.replaceChildren(tb);
-  };
-  mk($("lbList"));mk($("rankList"));
+  [["stHands2",h],["stNet2",netFmt(n)],["stPot2",fmt(p)]].forEach(([id,v])=>{const e=$(id);if(e)e.textContent=v});
+  const c=n>0?"pos":(n<0?"neg":"");["stNet2"].forEach(id=>{const e=$(id);if(e)e.className=c});
 }
 function renderStandings(rows,meSeatSeats){
   const c=$("standings");c.replaceChildren();
@@ -1528,7 +1489,7 @@ function chipTier(bet){
 function avatarChar(name){const t=String(name||"?").trim();return t?t.charAt(0).toUpperCase():"?"}
 function renderState(m){
   const room=m.room||{},you=m.you||{},hand=m.hand||null,seats=m.seats||[];
-  if(you.nickname&&you.nickname!==myNickname){myNickname=you.nickname;localStorage.setItem("px_nick",myNickname)}
+  if(you.nickname&&you.nickname!==myNickname){myNickname=you.nickname}
 
   showScreen("table");
   $("roomCode").textContent=room.code||"----";
@@ -1886,8 +1847,8 @@ function showResult(r){
         holeWrap.appendChild(cardEl(c,"mini "+(hasBest&&!isEff?"dimCard":"")));
       });
       left.appendChild(holeWrap);
-    }else if(hasShowdown){
-      const ft=document.createElement("span");ft.className="foldTag";ft.textContent="已弃牌";
+    }else{
+      const ft=document.createElement("span");ft.className="foldTag";const _row=(typeof r!=="undefined"?r:(typeof p!=="undefined"?p:(typeof row!=="undefined"?row:null)));const _win=(typeof isWinner!=="undefined"&&isWinner)||(_row&&(_row.isWinner||_row.winner||_row.rank===1||_row.place===1))||(typeof winner!=="undefined"&&winner&&_row&&(winner===_row||winner===_row.name||winner===_row.id));ft.textContent=hasShowdown?"已弃牌":(_win?"未摊牌":"已弃牌");
       left.appendChild(ft);
     }
     if(handName){
@@ -2010,21 +1971,9 @@ function updateTimers(){
 }
 let _timerTick=0;setInterval(()=>{if(document.hidden)return;updateTimers();},250);
 
-$("loginBtn").addEventListener("click",()=>{
-  const nick=$("nickname").value.trim(),pin=$("pin").value;
-  if(!nick){toast("请输入昵称",true);return}
-  if(!pin){toast("请输入 PIN",true);return}
-  myNickname=nick;lsSet("px_nick",nick);
-  manualClose=false;pendingLogin={type:"login",nickname:nick,pin:pin};
-  if(!ws||ws.readyState!==1){connect()}
-  else if(send(pendingLogin)){pendingLogin=null}
-});
-$("nickname").value=myNickname||"";
 document.addEventListener("keydown",e=>{
-  if(e.key==="Enter"&&document.activeElement===$("pin"))$("loginBtn").click();
   if(e.key==="Enter"&&document.activeElement===$("chatInput"))sendChat();
 });
-$("logoutBtn").addEventListener("click",()=>{try{if(state&&ws&&ws.readyState===1)send({type:"leaveRoom"})}catch(e){}manualClose=true;pendingLogin=null;pendingResume=false;if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}try{if(ws)ws.close()}catch(e){}ws=null;token="";lsDel("px_token");loggedIn=false;state=null;legal=null;actionLocked=false;hideResult(true);showScreen("login");toast("已退出登录")});
 $("createBtn").addEventListener("click",()=>{
   send({type:"createRoom",smallBlind:Number($("smallBlind").value)||2500,bigBlind:Number($("bigBlind").value)||5000,startChips:Number($("startChips").value)||500000,actionSeconds:Number($("actionSeconds").value)||30});
 });
@@ -2102,21 +2051,15 @@ function initPanelsByWidth(){
     document.querySelectorAll(".tabPanel").forEach(p=>p.classList.add("hidden"));
     document.querySelectorAll(".tabBtn").forEach(x=>x.classList.remove("on"));
   }else{
-    ["panel-chat","panel-stand"].forEach(id=>{const e=$(id);if(e)e.classList.remove("hidden")});
-    const h=$("panel-history"),r=$("panel-rank");
-    if(h&&r){
-      if(h.classList.contains("hidden")&&r.classList.contains("hidden"))h.classList.remove("hidden");
-      else if(!h.classList.contains("hidden")&&!r.classList.contains("hidden"))r.classList.add("hidden");
-    }
-    document.querySelectorAll(".tabBtn").forEach(x=>x.classList.toggle("on",x.dataset.tab==="history"&&x.classList.contains("small")||x.dataset.tab==="history"));
-    document.querySelectorAll(".tabBtn").forEach(x=>{if(x.dataset.tab==="rank"&&$("panel-rank")&&!$("panel-rank").classList.contains("hidden"))x.classList.add("on");else if(x.dataset.tab==="rank")x.classList.remove("on")});
+    ["panel-chat","panel-stand","panel-history"].forEach(id=>{const e=$(id);if(e)e.classList.remove("hidden")});
+    document.querySelectorAll(".tabBtn").forEach(x=>x.classList.toggle("on",x.dataset.tab==="history"));
   }
 }
 document.querySelectorAll(".tabBtn").forEach(b=>b.addEventListener("click",()=>{
   const wide=isWideLayout();
-  if(wide&&(b.dataset.tab==="history"||b.dataset.tab==="rank")){
+  if(wide&&b.dataset.tab==="history"){
     document.querySelectorAll(".tabBtn").forEach(x=>x.classList.toggle("on",x.dataset.tab===b.dataset.tab));
-    ["history","rank"].forEach(t=>$("panel-"+t).classList.toggle("hidden",t!==b.dataset.tab));
+    const hp=$("panel-history");if(hp)hp.classList.remove("hidden");
   }else if(wide){
     document.querySelectorAll(".tabBtn").forEach(x=>x.classList.toggle("on",x.dataset.tab===b.dataset.tab));
     return;
@@ -2127,22 +2070,16 @@ document.querySelectorAll(".tabBtn").forEach(b=>b.addEventListener("click",()=>{
     document.querySelectorAll(".tabBtn").forEach(x=>x.classList.remove("on"));
     document.querySelectorAll(".tabBtn").forEach(x=>x.classList.toggle("on",!wasOpen&&x.dataset.tab===b.dataset.tab));
     if(!wasOpen&&target)target.classList.remove("hidden");
-    if(b.dataset.tab==="rank"&&!wasOpen)send({type:"leaderboard"});
     if(b.dataset.tab==="history"&&!wasOpen)send({type:"history"});
     return;
   }
-  if(b.dataset.tab==="rank")send({type:"leaderboard"});
   if(b.dataset.tab==="history")send({type:"history"});
 }));
 document.querySelectorAll(".panelClose").forEach(b=>b.addEventListener("click",()=>{const p=b.closest(".tabPanel");if(p)p.classList.add("hidden");document.querySelectorAll(".tabBtn").forEach(x=>x.classList.remove("on"))}));
 initPanelsByWidth();
 window.addEventListener("resize",initPanelsByWidth);
-$("refreshRank").addEventListener("click",()=>send({type:"leaderboard"}));
 $("refreshHistory").addEventListener("click",()=>send({type:"history"}));
-$("lbBtn").addEventListener("click",()=>{$("lbModal").classList.remove("hidden");send({type:"leaderboard"})});
-$("lbClose").addEventListener("click",()=>$("lbModal").classList.add("hidden"));
-$("lbModal").addEventListener("click",e=>{if(e.target===$("lbModal"))$("lbModal").classList.add("hidden")});
-if(token){showScreen("login");$("loginBtn").textContent="恢复登录中…"}
+showScreen("lobby");
 connect();
 </script>
 </body>

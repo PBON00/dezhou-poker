@@ -47,11 +47,11 @@ const ROOM_IDLE_TTL_MS = (() => { const v = parseInt(process.env.ROOM_IDLE_TTL_M
 const ROOM_SWEEP_MS = (() => { const v = parseInt(process.env.ROOM_SWEEP_MS || '30000', 10); return Number.isFinite(v) && v > 0 ? v : 30000; })();
 const DESTROYED_CODE_TTL_MS = (() => { const v = parseInt(process.env.DESTROYED_CODE_TTL_MS || '86400000', 10); return Number.isFinite(v) && v >= 0 ? v : 86400000; })();
 const MAX_ROOMS = (() => { const v = parseInt(process.env.MAX_ROOMS || '200', 10); return Number.isFinite(v) && v > 0 ? v : 200; })();
-const TOKEN_TTL_MS = (() => { const v = parseInt(process.env.TOKEN_TTL_MS || String(30 * 24 * 60 * 60 * 1000), 10); return Number.isFinite(v) && v > 0 ? v : 30 * 24 * 60 * 60 * 1000; })();
+
 const DB_RETENTION_DAYS = (() => { const v = parseInt(process.env.DB_RETENTION_DAYS || '90', 10); return Number.isFinite(v) && v >= 0 ? v : 90; })();
 const DB_CLEANUP_MS = (() => { const v = parseInt(process.env.DB_CLEANUP_MS || String(6 * 60 * 60 * 1000), 10); return Number.isFinite(v) && v > 0 ? v : 6 * 60 * 60 * 1000; })();
 const MAX_CLIENTS = (() => { const v = parseInt(process.env.MAX_CLIENTS || '500', 10); return Number.isFinite(v) && v > 0 ? v : 500; })();
-const pinFails = new Map();
+
 const destroyedCodes = new Map();
 function touchRoom(room) { if (room) room.lastActivityAt = now(); }
 function pruneDestroyedCodes() {
@@ -73,10 +73,7 @@ function sweepRooms() {
 }
 function log(...a) { try { console.log(new Date().toISOString(), ...a); } catch (_) {} }
 function logError(tag, e) { try { const msg = e && e.stack ? String(e.stack).slice(0, 2000) : (e && e.message ? String(e.message).slice(0, 2000) : String(e).slice(0, 2000)); console.error(new Date().toISOString(), String(tag || 'error'), msg); } catch (_) { try { console.error(tag, e); } catch (_) {} } }
-function pinLock(key) { try { if (!key) return false; const e = pinFails.get(String(key)); return !!(e && e.lockedUntil && e.lockedUntil > Date.now()); } catch (_) { return false; } }
-function isPinLocked(key) { return pinLock(key); }
-function recordPinFailure(key) { try { if (!key) return; const k = String(key); if (pinFails.size >= 10000 && !pinFails.has(k)) { try { pinFails.delete(pinFails.keys().next().value); } catch (_) {} } const cur = pinFails.get(k) || { count: 0, lockedUntil: 0 }; cur.count = (Number(cur.count) || 0) + 1; if (cur.count >= 10) { cur.lockedUntil = Date.now() + 60 * 1000; cur.count = 0; } pinFails.set(k, cur); } catch (_) {} }
-function clearPinFailure(key) { try { if (key) pinFails.delete(String(key)); } catch (_) {} }
+
 function now() { return Date.now(); }
 function sha256Hex(s) { return crypto.createHash('sha256').update(String(s)).digest('hex'); }
 function isInt(v) { return typeof v === 'number' && Number.isInteger(v); }
@@ -94,7 +91,7 @@ const stmtInsertUser = db.prepare('INSERT INTO users(nickname,pin_hash,salt,hand
 const stmtUpdateUser = db.prepare('UPDATE users SET hands=hands+?, net=net+?, biggest_pot=MAX(biggest_pot,?) WHERE nickname=?');
 const stmtInsertHistory = db.prepare('INSERT INTO hand_history(ts,room_code,summary) VALUES(?,?,?)');
 const stmtInsertChip = db.prepare('INSERT INTO chip_log(ts,room_code,nickname,amount,kind) VALUES(?,?,?,?,?)');
-const stmtLeaderboard = db.prepare('SELECT nickname,hands,net,biggest_pot FROM users ORDER BY net DESC LIMIT 20');
+
 const stmtHistoryRoom = db.prepare('SELECT summary FROM hand_history WHERE room_code=? ORDER BY id DESC LIMIT 20');
 const stmtHistoryGlobal = db.prepare('SELECT summary FROM hand_history ORDER BY id DESC LIMIT 20');
 try { db.exec('CREATE INDEX IF NOT EXISTS idx_hand_history_ts ON hand_history(ts)'); } catch (e) { try { logError('idx_hand_history_ts', e); } catch (_) { try { console.error(e); } catch (_) {} } }
@@ -116,7 +113,7 @@ function userStats(nickname) {
   if (!r) return { hands: 0, net: 0, biggestPot: 0 };
   return { hands: r.hands || 0, net: r.net || 0, biggestPot: r.biggest_pot || 0 };
 }
-const tokens = new Map();
+
 const clients = new Set();
 const rooms = new Map();
 function sessionNetOf(room, seat) {
@@ -127,6 +124,29 @@ function findSeatByNickname(room, nickname) {
   if (!room || !nickname) return null;
   for (let i = 0; i < 8; i++) { const s = room.seats[i]; if (s && s.nickname === nickname) return { seat: s, index: i }; }
   return null;
+}
+function findSeatByGuestId(room, guestId) {
+  if (!room || !guestId) return null;
+  for (let i = 0; i < 8; i++) { const s = room.seats[i]; if (s && s.guestId && s.guestId === guestId) return { seat: s, index: i }; }
+  return null;
+}
+function playerDisplayName(n) {
+  const cn = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+  const num = Number(n) || 1;
+  return '玩家' + (num >= 1 && num <= 10 ? cn[num] : String(num));
+}
+function nextDisplayName(room) {
+  if (!room) return playerDisplayName(1);
+  if (!room.nextPlayerNo || room.nextPlayerNo < 1) room.nextPlayerNo = 1;
+  const name = playerDisplayName(room.nextPlayerNo);
+  room.nextPlayerNo += 1;
+  return name;
+}
+function ensureGuestUser(guestId) {
+  try {
+    if (!guestId) return;
+    if (!stmtGetUser.get(guestId)) stmtInsertUser.run(guestId, '', '', now());
+  } catch (_) {}
 }
 function humanCount(room) { let n = 0; for (const s of room.seats) if (s && !s.isBot) n++; return n; }
 function hasOnlineHuman(room) {
@@ -192,7 +212,7 @@ function destroyRoom(room, reason) {
   const message = r === 'idle' ? '房间长时间无活动，已关闭' : r === 'empty' ? '房间已空，已关闭' : '房间已关闭';
   for (const s of room.seats) if (s && !s.isBot && s.client && !s.client.dead && s.connected !== false) wsSend(s.client, { type: 'roomClosed', code, reason: r, message });
   for (const s of room.seats) {
-    if (s && s.client) { if (s.client.roomCode === code) s.client.roomCode = null; s.client = null; }
+    if (s && s.client) { if (s.client.roomCode === code) s.client.roomCode = null; s.client.nickname = null; s.client = null; }
     if (s) s.connected = false;
   }
   room.handActive = false;
@@ -216,6 +236,10 @@ function wsSend(client, obj) {
   if (client.socket.writableLength > 1024 * 1024) { closeClient(client, 1008); return; }
   try {
     const data = typeof obj === 'string' ? obj : JSON.stringify(obj);
+    if (obj && typeof obj === 'object' && obj.type === 'roomState') {
+      if (client._lastRoomState === data) return;
+      client._lastRoomState = data;
+    }
     client.socket.write(encodeFrame(data, 1));
   } catch (_) {}
 }
@@ -271,6 +295,43 @@ function computeStandings(room) {
   for (const l of (room.leftPlayers || [])) standings.push({ nickname: l.nickname, sessionNet: l.sessionNet, stack: l.stack || 0, addedChips: l.addedChips || 0, left: true });
   return standings;
 }
+function sanitizeResultForViewer(result, viewerNick) {
+  if (!result || typeof result !== 'object') return result;
+  const sc = result.showdownCards;
+  const publicSet = new Set();
+  if (Array.isArray(sc)) {
+    for (const e of sc) {
+      if (typeof e === 'string') publicSet.add(e);
+      else if (e && typeof e === 'object') {
+        const n = e.nickname || e.nick || e.name || e.player || e.holder;
+        if (n) publicSet.add(n);
+      }
+    }
+  } else if (sc && typeof sc === 'object') {
+    for (const k of Object.keys(sc)) {
+      publicSet.add(k);
+      const v = sc[k];
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        const n = v.nickname || v.nick || v.name || v.player || v.holder;
+        if (n) publicSet.add(n);
+      }
+    }
+  }
+  const allowed = (k) => k === viewerNick || publicSet.has(k);
+  const out = { ...result };
+  const filterMap = (map) => {
+    if (!map || typeof map !== 'object') return map;
+    const o = {};
+    for (const k of Object.keys(map)) {
+      if (allowed(k)) o[k] = map[k];
+    }
+    return o;
+  };
+  if ('holeCardsByPlayer' in result) out.holeCardsByPlayer = filterMap(result.holeCardsByPlayer);
+  if ('handNamesByPlayer' in result) out.handNamesByPlayer = filterMap(result.handNamesByPlayer);
+  if ('hands' in result && result.hands && typeof result.hands === 'object' && !Array.isArray(result.hands)) out.hands = filterMap(result.hands);
+  return out;
+}
 function buildRoomState(room, viewerNick, sharedStandings) {
   const st = room.handState;
   const seatMap = participantSeatMap(room);
@@ -282,12 +343,6 @@ function buildRoomState(room, viewerNick, sharedStandings) {
   const viewerPP = st ? pokerPlayer(st, viewerNick) : null;
   const showdownActive = !!((result && result.showdown) || (st && st.result && st.result.showdown));
   const viewerIsParticipant = !!viewerPP;
-  const viewerFolded = viewerPP ? !!viewerPP.folded : false;
-  const viewerBusted = viewerSeatPre ? (!viewerSeatPre.isBot && (viewerSeatPre.stack || 0) <= 0 && !viewerSeatPre.inHand && !viewerIsParticipant) : false;
-  const viewerOut = (viewerIsParticipant && !viewerFolded) ? false : (viewerSeatPre ? (!!viewerSeatPre.sittingOut || viewerSeatPre.pendingSitOut === true || viewerBusted) : false);
-  const viewerAliveInHand = viewerIsParticipant && !viewerFolded && !viewerOut;
-  const viewerShowdownAlive = showdownActive && viewerIsParticipant && !viewerFolded;
-  const isSpectator = !(viewerAliveInHand || viewerShowdownAlive);
   const viewerRawHole = viewerPP ? (viewerPP.holeCards || (viewerSeatPre ? viewerSeatPre.holeCards : null) || null) : null;
   const viewerHoleCards = viewerIsParticipant && viewerRawHole ? viewerRawHole.slice() : null;
   const seats = [];
@@ -303,12 +358,11 @@ function buildRoomState(room, viewerNick, sharedStandings) {
     const rawHole = pp && pp.holeCards ? pp.holeCards : (s.holeCards || null);
     if (rawHole && pp) {
       if (viewerNick === s.nickname) hole = rawHole.slice();
-      else if (isSpectator) hole = rawHole.slice();
       else if (showdownActive && !pp.folded) hole = rawHole.slice();
     }
     let handName = null;
     const handsMap = (result && result.hands) ? result.hands : (st && st.result && st.result.hands) ? st.result.hands : null;
-    if (handsMap && handsMap[s.nickname]) handName = handsMap[s.nickname].name || null;
+    if (handsMap && handsMap[s.nickname] && pp && (viewerNick === s.nickname || (showdownActive && !pp.folded))) handName = handsMap[s.nickname].name || null;
     if (!handName && viewerNick === s.nickname && rawHole && pp && !pp.folded) handName = liveHandName(rawHole, (st && st.board) || []);
     seats.push({
       seat: i, nickname: s.nickname, isBot: !!s.isBot,
@@ -354,7 +408,7 @@ function buildRoomState(room, viewerNick, sharedStandings) {
     you: youSeat ? { nickname: youSeat.nickname, seat: youIdx, stack: youSeat.stack || 0, sessionNet: sessionNetOf(room, youSeat), sittingOut: !!youSeat.sittingOut, isHost: room.host === viewerNick, holeCards: viewerHoleCards } : null,
     seats, hand, legal,
     turnSeq: room.turnSeq || 0,
-    lastResult: result,
+    lastResult: sanitizeResultForViewer(result, viewerNick),
     standings
   };
 }
@@ -540,7 +594,7 @@ function settleHand(room) {
     const f = findSeatByNickname(room, p.id);
     const isHuman = f && !f.seat.isBot;
     if (isHuman) {
-      try { stmtUpdateUser.run(1, netHand, winningPots[p.id] || 0, p.id); } catch (_) {}
+      try { if (f && f.seat.guestId) stmtUpdateUser.run(1, netHand, winningPots[p.id] || 0, f.seat.guestId); } catch (_) {}
     }
     if (f) { f.seat.inHand = false; }
   }
@@ -1009,8 +1063,8 @@ function botActRule(room, seq, expectedActor) {
 }
 
 function botAct(room, seq, expectedActor) { botActRule(room, seq, expectedActor); }
-function makeSeat(nickname, isBot, stack) {
-  return { nickname, isBot: !!isBot, botStyle: isBot ? botStyleForName(nickname) : null, stack, bet: 0, totalBet: 0, folded: false, allIn: false, holeCards: null, sittingOut: false, pendingSitOut: null, connected: !isBot, client: null, inHand: false, addedChips: 0, leftTaken: 0 };
+function makeSeat(nickname, isBot, stack, guestId) {
+  return { nickname, guestId: guestId || null, isBot: !!isBot, botStyle: isBot ? botStyleForName(nickname) : null, stack, bet: 0, totalBet: 0, folded: false, allIn: false, holeCards: null, sittingOut: false, pendingSitOut: null, connected: !isBot, client: null, inHand: false, addedChips: 0, leftTaken: 0 };
 }
 function foldSeatIfNeeded(room, nickname) {
   const st = room.handState; if (!st || !room.handActive) return false;
@@ -1044,12 +1098,12 @@ function removeSeatFromRoom(room, seatIndex, clientToNotify) {
   const leftTakenTotal = (seat.leftTaken || 0) + (stackNow || 0);
   room.leftPlayers = room.leftPlayers || [];
   if (!seat.isBot) {
-    room.leftPlayers = room.leftPlayers.filter(x => x.nickname !== nickname);
-    room.leftPlayers.push({ nickname, sessionNet: net, left: true, leftTaken: leftTakenTotal });
+    room.leftPlayers = room.leftPlayers.filter(x => seat.guestId ? x.guestId !== seat.guestId : x.nickname !== nickname);
+    room.leftPlayers.push({ nickname, guestId: seat.guestId || null, sessionNet: net, left: true, leftTaken: leftTakenTotal });
   }
-  if (curSeat && curSeat.client) curSeat.client.roomCode = null;
+  if (curSeat && curSeat.client) { curSeat.client.roomCode = null; curSeat.client.nickname = null; }
   room.seats[seatIndex] = null;
-  if (clientToNotify) clientToNotify.roomCode = null;
+  if (clientToNotify) { clientToNotify.roomCode = null; clientToNotify.nickname = null; }
   if (room.host === nickname) {
     let newHost = null;
     for (let k = 1; k <= 8; k++) { const cand = room.seats[(seatIndex + k) % 8]; if (cand && !cand.isBot) { newHost = cand.nickname; break; } }
@@ -1121,11 +1175,12 @@ server.on('upgrade', (req, socket, head) => {
       'Connection: Upgrade\r\n' +
       'Sec-WebSocket-Accept: ' + accept + '\r\n\r\n'
     );
+    try { if (socket && typeof socket.setNoDelay === 'function') socket.setNoDelay(true); } catch (_) {}
     const client = {
-      socket, nickname: null, token: null, roomCode: null,
+      socket, nickname: null, guestId: null, roomCode: null,
       buffer: Buffer.alloc(0), fragBuffers: null, fragOpcode: null,
       lastSeen: now(), lastPing: now(), dead: false, kicked: false,
-      msgTimes: [], pongWaitStart: now()
+      msgTimes: [], pongWaitStart: now(), _lastRoomState: null
     };
     clients.add(client);
     socket.on('data', (chunk) => handleData(client, chunk));
@@ -1140,11 +1195,11 @@ function handleDisconnect(client) {
   client.dead = true;
   clients.delete(client);
   try {
-    if (client.nickname && client.roomCode) {
+    if (client.guestId && client.roomCode) {
       const room = rooms.get(client.roomCode);
       if (room) {
-        const f = findSeatByNickname(room, client.nickname);
-        if (f && f.seat.client === client) { f.seat.client = null; f.seat.connected = false; if (!transferHostIfNeeded(room, client.nickname, f.index)) pushRoomState(room); maybeScheduleEmptyDestroy(room); }
+        const f = findSeatByGuestId(room, client.guestId);
+        if (f && f.seat.client === client) { f.seat.client = null; f.seat.connected = false; if (!transferHostIfNeeded(room, f.seat.nickname, f.index)) pushRoomState(room); maybeScheduleEmptyDestroy(room); }
       }
     }
   } catch (_) {}
@@ -1247,36 +1302,31 @@ setInterval(() => {
     if (t - client.lastPing >= 30000) { client.lastPing = t; try { wsSendFrame(client, 9, Buffer.alloc(0)); } catch (_) {} }
   }
 }, 5000);
-const roomSweepTimer = setInterval(() => { try { sweepRooms(); } catch (_) {} try { const nowTs = Date.now(); for (const [t, ent] of Array.from(tokens.entries())) { try { if (ent && ent.expiresAt && ent.expiresAt <= nowTs) tokens.delete(t); } catch (_) {} } } catch (_) {} }, ROOM_SWEEP_MS);
+const roomSweepTimer = setInterval(() => { try { sweepRooms(); } catch (_) {} }, ROOM_SWEEP_MS);
 if (roomSweepTimer.unref) roomSweepTimer.unref();
-function kickOldClient(nickname, exceptClient) {
+function kickOldClient(guestId, exceptClient) {
   for (const other of clients) {
-    if (other !== exceptClient && other.nickname === nickname && !other.dead) {
+    if (other !== exceptClient && guestId && other.guestId === guestId && !other.dead) {
       other.kicked = true;
       if (other.roomCode) {
         const room = rooms.get(other.roomCode);
-        if (room) { const f = findSeatByNickname(room, nickname); if (f && f.seat.client === other) { f.seat.client = null; f.seat.connected = false; transferHostIfNeeded(room, nickname, f.index); maybeScheduleEmptyDestroy(room); } }
+        if (room) { const f = findSeatByGuestId(room, guestId); if (f && f.seat.client === other) { f.seat.client = null; f.seat.connected = false; transferHostIfNeeded(room, f.seat.nickname, f.index); maybeScheduleEmptyDestroy(room); } }
       }
       other.nickname = null; other.roomCode = null;
-      try { wsSend(other, { type: 'error', message: '账号已在其他地方登录' }); } catch (_) {}
+      try { wsSend(other, { type: 'error', message: '已在其他页面打开' }); } catch (_) {}
       closeClient(other, 1000);
       other._cleaned = true; clients.delete(other); other.dead = true;
     }
   }
 }
-function cleanNickname(s) { return typeof s === 'string' ? s.trim() : ''; }
 function handleMessage(client, msg) {
   const type = msg.type;
-  if (type === 'login') { doLogin(client, msg); return; }
-  if (type === 'resume') { doResume(client, msg); return; }
-  if (!client.nickname) { sendError(client, '请先登录'); return; }
+  if (type === 'guest') { doGuest(client, msg); return; }
+  if (type === 'login' || type === 'resume') { sendError(client, '页面已更新，请刷新后重试'); return; }
+  if (!client.guestId) { sendError(client, '连接中，请稍候'); return; }
   if (client.roomCode && rooms.has(client.roomCode)) touchRoom(rooms.get(client.roomCode));
   if (type === 'leaderboard') {
-    try {
-      const rowsRaw = stmtLeaderboard.all();
-      const rows = rowsRaw.map(r => ({ nickname: r.nickname, hands: r.hands || 0, net: r.net || 0, biggestPot: r.biggest_pot || 0 }));
-      wsSend(client, { type: 'leaderboard', rows });
-    } catch (e) { sendError(client, errMsg(e)); }
+    wsSend(client, { type: 'leaderboard', rows: [] });
     return;
   }
   if (type === 'history') { doHistory(client, msg); return; }
@@ -1294,7 +1344,7 @@ function handleMessage(client, msg) {
     const text = msg.text.trim();
     if (text.length === 0) { sendError(client, '聊天内容不能为空'); return; }
     if (text.length > 200) { sendError(client, '聊天内容不能超过200字符'); return; }
-    const payload = { type: 'chat', nickname: client.nickname, text, ts: now() };
+    const payload = { type: 'chat', nickname: me.nickname, text, ts: now() };
     for (const s of room.seats) if (s && !s.isBot && s.client && !s.client.dead) wsSend(s.client, payload);
     return;
   }
@@ -1360,7 +1410,7 @@ function handleMessage(client, msg) {
       if (!s) continue;
       s.stack = room.startChips; s.addedChips = 0; s.leftTaken = 0; s.sittingOut = false; s.pendingSitOut = null;
       s.bet = 0; s.totalBet = 0; s.folded = false; s.allIn = false; s.inHand = false; s.holeCards = null;
-      chipLog(room.code, s.nickname, room.startChips, 'reset');
+      chipLog(room.code, s.guestId || s.nickname, room.startChips, 'reset');
     }
     room.leftPlayers = []; room.lastResult = null; room.handState = null; room.handActive = false; room.deadlineTs = null; room.currentDealerSeat = null;
     room.handSeed = null; room.commitment = null;
@@ -1411,51 +1461,32 @@ function handleMessage(client, msg) {
     return;
   }
 }
-function doLogin(client, msg) {
-  const nickname = cleanNickname(msg.nickname);
-  const pin = typeof msg.pin === 'string' ? msg.pin : '';
-  if (!nickname || nickname.length < 1 || nickname.length > 16) { sendError(client, '昵称需为1-16个字符'); return; }
-  if (pin.length < 4 || pin.length > 32) { sendError(client, 'PIN需为4-32个字符'); return; }
-  if (pinLock(typeof nickname !== 'undefined' ? nickname : '')) { sendError(client, 'PIN错误次数过多，请稍后再试'); return; }
-  let user = stmtGetUser.get(nickname);
-  if (!user) {
-    const salt = crypto.randomBytes(16).toString('hex');
-    const hash = sha256Hex(salt + ':' + pin);
-    stmtInsertUser.run(nickname, hash, salt, now());
-    user = stmtGetUser.get(nickname);
-    log('建号', nickname);
+function doGuest(client, msg) {
+  let token = typeof msg.token === 'string' ? msg.token : '';
+  let generated = false;
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(token)) { token = crypto.randomBytes(24).toString('hex'); generated = true; }
+  const guestId = 'g_' + sha256Hex('guest:' + token).slice(0, 32);
+  kickOldClient(guestId, client);
+  if (client.guestId && client.guestId !== guestId && client.roomCode) {
+    const r = rooms.get(client.roomCode);
+    if (r) { const f = findSeatByGuestId(r, client.guestId); if (f && f.seat.client === client) { f.seat.client = null; f.seat.connected = false; transferHostIfNeeded(r, f.seat.nickname, f.index); maybeScheduleEmptyDestroy(r); } }
+    client.roomCode = null; client.nickname = null;
+  }
+  client.guestId = guestId;
+  ensureGuestUser(guestId);
+  const stats = userStats(guestId);
+  const payload = { type: 'guestOk', stats };
+  if (generated) payload.token = token;
+  let foundRoom = null; let found = null;
+  for (const room of rooms.values()) { const f = findSeatByGuestId(room, guestId); if (f) { foundRoom = room; found = f; break; } }
+  if (found) {
+    found.seat.client = client; found.seat.connected = true; client.roomCode = foundRoom.code; client.nickname = found.seat.nickname;
+    cancelEmptyDestroy(foundRoom); touchRoom(foundRoom);
+    wsSend(client, payload);
+    pushRoomState(foundRoom);
   } else {
-    const expected = sha256Hex(user.salt + ':' + pin);
-    if (expected !== user.pin_hash) { recordPinFailure(typeof nickname !== 'undefined' ? nickname : ''); sendError(client, 'PIN不正确'); return; }
-  }
-  kickOldClient(nickname, client);
-  if (client.nickname && client.nickname !== nickname && client.roomCode) {
-    const r = rooms.get(client.roomCode); if (r) { const f = findSeatByNickname(r, client.nickname); if (f && f.seat.client === client) { f.seat.client = null; f.seat.connected = false; transferHostIfNeeded(r, client.nickname, f.index); maybeScheduleEmptyDestroy(r); } }
-    client.roomCode = null;
-  }
-  const token = crypto.randomBytes(16).toString('hex');
-  tokens.set(token, { nickname, expiresAt: Date.now() + TOKEN_TTL_MS }); clearPinFailure(typeof nickname !== 'undefined' ? nickname : '');
-  client.nickname = nickname; client.token = token;
-  const stats = userStats(nickname);
-  wsSend(client, { type: 'loginOk', token, nickname, stats });
-  if (client.roomCode && rooms.has(client.roomCode)) pushToClientInRoom(rooms.get(client.roomCode), nickname);
-}
-function doResume(client, msg) {
-  const token = typeof msg.token === 'string' ? msg.token : '';
-  const entry = tokens.get(token); if (entry && entry.expiresAt && entry.expiresAt <= Date.now()) { try { tokens.delete(token); } catch (_) {} } const nickname = (!entry || entry.expiresAt > Date.now()) ? entry?.nickname : undefined;
-  if (!nickname) { sendError(client, '登录已过期，请重新登录'); return; }
-  kickOldClient(nickname, client);
-  client.nickname = nickname; client.token = token;
-  const stats = userStats(nickname);
-  wsSend(client, { type: 'loginOk', token, nickname, stats });
-  for (const room of rooms.values()) {
-    const f = findSeatByNickname(room, nickname);
-    if (f) {
-      f.seat.client = client; f.seat.connected = true; client.roomCode = room.code;
-      cancelEmptyDestroy(room); touchRoom(room);
-      pushToClientInRoom(room, nickname);
-      break;
-    }
+    client.nickname = null;
+    wsSend(client, payload);
   }
 }
 function doHistory(client, msg) {
@@ -1464,7 +1495,7 @@ function doHistory(client, msg) {
     let raw = [];
     if (client.roomCode && rooms.has(client.roomCode)) raw = stmtHistoryRoom.all(client.roomCode);
     if (!raw || raw.length === 0) raw = stmtHistoryGlobal.all();
-    rows = (raw || []).map(r => { try { return JSON.parse(r.summary); } catch (_) { return r.summary; } });
+    rows = (raw || []).map(r => { try { const parsed = JSON.parse(r.summary); const vn = client && (client.nickname || client.nick || client.name || client.username || (client.user && (client.user.nickname || client.user.nick || client.user.name || client.user.username))); return sanitizeResultForViewer(parsed, vn); } catch (_) { return r.summary; } });
   } catch (e) { sendError(client, errMsg(e)); return; }
   wsSend(client, { type: 'history', rows });
 }
@@ -1487,30 +1518,31 @@ function doCreateRoom(client, msg) {
   if (rooms.size >= MAX_ROOMS) { sendError(client, '房间数已达上限，暂时无法创建新房间'); return; }
   const code = generateRoomCode(null);
   if (!code) { sendError(client, '邀请码生成失败'); return; }
+  const displayName = playerDisplayName(1);
   const room = {
     code, smallBlind: params.smallBlind, bigBlind: params.bigBlind, startChips: params.startChips, actionSeconds: params.actionSeconds,
-    host: client.nickname, seats: Array(8).fill(null), createdAt: now(), lastActivityAt: now(),
+    host: displayName, seats: Array(8).fill(null), createdAt: now(), lastActivityAt: now(), nextPlayerNo: 2,
     handState: null, handActive: false, settling: false,
     handSeed: null, commitment: null, deadlineTs: null,
     handTimer: null, botTimer: null, nextTimer: null, emptyTimer: null,
     currentDealerSeat: null, lastResult: null, leftPlayers: [],
     turnSeq: 0, _timerActor: null, _timerSeq: null, _afterDoneSeq: null, _afterRunning: false
   };
-  const seat = makeSeat(client.nickname, false, params.startChips);
+  const seat = makeSeat(displayName, false, params.startChips, client.guestId);
   seat.client = client; seat.connected = true;
   room.seats[0] = seat;
   rooms.set(code, room);
-  client.roomCode = code;
-  chipLog(code, client.nickname, params.startChips, 'start');
-  log('建房', code, '邀请码', code, client.nickname);
+  client.roomCode = code; client.nickname = displayName;
+  chipLog(code, client.guestId, params.startChips, 'start');
+  log('建房', code, '邀请码', code, displayName);
   wsSend(client, buildRoomState(room, client.nickname));
 }
 function doJoinRoom(client, msg) {
   if (client.roomCode && rooms.has(client.roomCode)) {
     const cur = rooms.get(client.roomCode);
     if (cur && msg.code === cur.code) {
-      const f = findSeatByNickname(cur, client.nickname);
-      if (f) { f.seat.client = client; f.seat.connected = true; cancelEmptyDestroy(cur); touchRoom(cur); pushToClientInRoom(cur, client.nickname); return; }
+      const f = findSeatByGuestId(cur, client.guestId);
+      if (f) { f.seat.client = client; f.seat.connected = true; client.nickname = f.seat.nickname; cancelEmptyDestroy(cur); touchRoom(cur); pushToClientInRoom(cur, client.nickname); return; }
     }
     sendError(client, '已在房间中，请先离开'); return;
   }
@@ -1518,22 +1550,23 @@ function doJoinRoom(client, msg) {
   if (!/^\d{6}$/.test(code)) { sendError(client, '邀请码不合法'); return; }
   const room = rooms.get(code);
   if (!room) { sendError(client, '邀请码错误，房间不存在'); return; }
-  const existing = findSeatByNickname(room, client.nickname);
+  const existing = findSeatByGuestId(room, client.guestId);
   if (existing) {
-    existing.seat.client = client; existing.seat.connected = true; client.roomCode = code;
+    existing.seat.client = client; existing.seat.connected = true; client.roomCode = code; client.nickname = existing.seat.nickname;
     cancelEmptyDestroy(room); touchRoom(room);
     pushToClientInRoom(room, client.nickname);
     return;
   }
   const emptyIdx = room.seats.findIndex(s => !s);
   if (emptyIdx === -1) { sendError(client, '房间已满'); return; }
-  const seat = makeSeat(client.nickname, false, room.startChips);
+  const displayName = nextDisplayName(room);
+  const seat = makeSeat(displayName, false, room.startChips, client.guestId);
   seat.client = client; seat.connected = true;
   room.seats[emptyIdx] = seat;
-  client.roomCode = code;
+  client.roomCode = code; client.nickname = displayName;
   cancelEmptyDestroy(room); touchRoom(room);
-  if (room.leftPlayers) room.leftPlayers = room.leftPlayers.filter(x => x.nickname !== client.nickname);
-  chipLog(code, client.nickname, room.startChips, 'start');
+  if (room.leftPlayers) room.leftPlayers = room.leftPlayers.filter(x => x.guestId !== client.guestId);
+  chipLog(code, client.guestId, room.startChips, 'start');
   log('加入房间', code, '邀请码', code, client.nickname, 'seat', emptyIdx);
   sendNoticeRoom(room, client.nickname + ' 加入房间并等额上桌 ' + room.startChips + '（坐' + emptyIdx + '号位）');
   pushRoomState(room);

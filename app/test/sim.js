@@ -54,8 +54,8 @@ async function waitHealth(timeoutMs = 15000) {
 class Client {
   constructor(nickname, pin = '1234') {
     this.nickname = nickname;
-    this.pin = pin;
-    this.token = null;
+    this.guestToken = 'sim-' + crypto.randomBytes(16).toString('hex');
+    this.token = this.guestToken;
     this.ws = null;
     this.lastState = null;
     this.lastCommitment = null;
@@ -90,6 +90,7 @@ class Client {
     try { msg = JSON.parse(String(data)); } catch { return; }
     if (msg.type === 'roomState') {
       this.lastState = msg;
+      if (msg.you && typeof msg.you.nickname === 'string') this.nickname = msg.you.nickname;
       try {
         const h = msg.hand || {};
         if (h.commitment || h.phase) {
@@ -154,12 +155,12 @@ class Client {
 
   async login() {
     await this.connect();
-    const p = this.waitMsg((m) => m.type === 'loginOk' || m.type === 'error', 8000, 'loginOk');
-    this.send({ type: 'login', nickname: this.nickname, pin: this.pin });
+    const p = this.waitMsg((m) => m.type === 'guestOk' || m.type === 'error', 8000, 'guestOk');
+    this.send({ type: 'guest', token: this.guestToken });
     const msg = await p;
-    assert(msg.type === 'loginOk', `${this.nickname}: login failed ${JSON.stringify(msg)}`);
-    this.token = msg.token;
-    assert(this.token, `${this.nickname}: loginOk without token`);
+    assert(msg.type === 'guestOk', `${this.nickname}: guest failed ${JSON.stringify(msg)}`);
+    this.token = this.guestToken;
+    assert(this.token, `${this.nickname}: guestOk without token`);
     return msg;
   }
 
@@ -454,7 +455,7 @@ async function scenarioD() {
     b2 = new Client('simD2', '2222');
     await b2.connect();
     const resumeP = b2.waitState((m) => m.type === 'roomState' && m.hand && m.hand.phase !== 'done', 10000, 'D resume roomState');
-    b2.send({ type: 'resume', token });
+    b2.send({ type: 'guest', token });
     const resumed = await resumeP;
     b2.token = token;
 
@@ -906,20 +907,21 @@ async function scenarioI_showdownReveal() {
         midChecked = true;
         try { client.send({ type: 'action', action: 'fold' }); } catch {}
         folderFolded = true;
-        // ② 弃牌后、牌局未结束时：folder 实时可见另外两人底牌；在局者互盲且看不到 folder 底牌。
+        // ② 弃牌后、牌局未结束时：folder 旁观看不到在局者底牌（holeCards=null、cardCount=2）；在局者互盲且看不到 folder 底牌。
         if (!folderRevealChecked) {
           const inHandPlayers = clients.filter((x) => x !== folder);
           await folder.waitState((m) => m.hand && m.hand.commitment === handCommitmentI && m.hand.phase !== 'done'
+            && m.hand.actorSeat !== folderSeatI
             && inHandPlayers.every((o) => {
               const s = occupiedSeats(m).find((x) => x.nickname === o.nickname);
-              return s && Array.isArray(s.holeCards) && s.holeCards.length === 2;
-            }), 10000, 'I folder sees in-hand players holeCards after fold');
+              return s && (s.holeCards === null || s.holeCards === undefined) && s.cardCount === 2;
+            }), 10000, 'I folder blind to in-hand players holeCards after fold');
           {
             const fst = folder.state();
             assert(fst.hand && fst.hand.commitment === handCommitmentI && fst.hand.phase !== 'done', 'I: hand finished before folder reveal check');
             for (const o of inHandPlayers) {
               const s = occupiedSeats(fst).find((x) => x.nickname === o.nickname);
-              assert(s && Array.isArray(s.holeCards) && s.holeCards.length === 2, `I: after fold but before done, folder cannot see ${o.nickname} holeCards (${JSON.stringify(s && s.holeCards)})`);
+              assert(s && (s.holeCards === null || s.holeCards === undefined) && s.cardCount === 2, `I: after fold but before done, folder sees ${o.nickname} holeCards=${JSON.stringify(s && s.holeCards)} cardCount=${JSON.stringify(s && s.cardCount)}`);
             }
           }
           await Promise.all(inHandPlayers.map((o) => o.waitState((m) => m.hand && m.hand.commitment === handCommitmentI && m.hand.phase !== 'done'
@@ -937,7 +939,7 @@ async function scenarioI_showdownReveal() {
             }
           }
           folderRevealChecked = true;
-          console.log('Scenario I folder reveal PASS');
+          console.log('Scenario I folder privacy PASS');
         }
       } else if (client !== folder) {
         if (!folderRevealChecked) {
@@ -1175,10 +1177,10 @@ async function scenarioL_isHostAuthority() {
       await sleep(300);
       c = new Client('simL3', '3333');
       await c.connect();
-      const resumeP = c.waitMsg((m) => m.type === 'loginOk' || m.type === 'error', 8000, 'L2 resume loginOk');
-      c.send({ type: 'resume', token });
+      const resumeP = c.waitMsg((m) => m.type === 'guestOk' || m.type === 'error', 8000, 'L2 resume guestOk');
+      c.send({ type: 'guest', token });
       const resumed = await resumeP;
-      assert(resumed && resumed.type === 'loginOk', `L2: resume failed ${JSON.stringify(resumed)}`);
+      assert(resumed && resumed.type === 'guestOk', `L2: resume failed ${JSON.stringify(resumed)}`);
       c.token = token;
       await d.login();
       await createAndJoin(c, [d], { smallBlind: 500, bigBlind: 1000, startChips: 100000 });
@@ -1304,22 +1306,22 @@ async function scenarioN_spectatorReveal() {
     assert(started.hand && /^[0-9a-f]{64}$/.test(started.hand.commitment || ''), 'N: host startHand did not deal');
     const commitmentN = started.hand.commitment;
 
-    // spectator 实时看到3名在局者各2张底牌（waitState 谓词等底牌可见，不靠 sleep 猜）。
+    // spectator 旁观看不到3名在局者底牌（holeCards=null、cardCount=2，waitState 谓词等该状态，不靠 sleep 猜）。
     await spectator.waitState((m) => m.hand && m.hand.commitment === commitmentN && m.hand.phase !== 'done'
       && players.every((p) => {
         const s = occupiedSeats(m).find((y) => y.nickname === p.nickname);
-        return s && Array.isArray(s.holeCards) && s.holeCards.length === 2;
+        return s && (s.holeCards === null || s.holeCards === undefined) && s.cardCount === 2;
       })
       && (() => {
         const own = occupiedSeats(m).find((y) => y.nickname === spectator.nickname);
         return own && hasNoCards(own);
-      })(), 10000, 'N spectator sees players holeCards');
+      })(), 10000, 'N spectator blind to players holeCards');
     {
       const sst = spectator.state();
       assert(sst.hand && sst.hand.commitment === commitmentN && sst.hand.phase !== 'done', 'N: spectator not in same unfinished hand');
       for (const p of players) {
         const s = occupiedSeats(sst).find((y) => y.nickname === p.nickname);
-        assert(s && Array.isArray(s.holeCards) && s.holeCards.length === 2, `N: spectator cannot see ${p.nickname} holeCards (${JSON.stringify(s && s.holeCards)})`);
+        assert(s && (s.holeCards === null || s.holeCards === undefined) && s.cardCount === 2, `N: spectator sees ${p.nickname} holeCards=${JSON.stringify(s && s.holeCards)} cardCount=${JSON.stringify(s && s.cardCount)}`);
       }
       const own = occupiedSeats(sst).find((y) => y.nickname === spectator.nickname);
       assert(own && hasNoCards(own), `N: spectator own holeCards should be none (${JSON.stringify(own && own.holeCards)})`);
@@ -1421,16 +1423,17 @@ async function scenarioO_pendingSitOutNoLeak() {
         try { client.send({ type: 'action', action: 'fold' }); } catch {}
         folded = true;
         await pending.waitState((m) => m.hand && m.hand.commitment === commitmentO && m.hand.phase !== 'done'
+          && m.hand.actorSeat !== (occupiedSeats(m).find((x) => x.nickname === pending.nickname) || {}).seat
           && others.every((o) => {
             const s = occupiedSeats(m).find((x) => x.nickname === o.nickname);
-            return s && Array.isArray(s.holeCards) && s.holeCards.length === 2;
-          }), 10000, 'O pending sees others holeCards after fold');
+            return s && (s.holeCards === null || s.holeCards === undefined) && s.cardCount === 2;
+          }), 10000, 'O pending blind to others holeCards after fold');
         {
           const fst = pending.state();
           assert(fst.hand && fst.hand.commitment === commitmentO && fst.hand.phase !== 'done', 'O: hand finished before post-fold reveal check');
           for (const o of others) {
             const s = occupiedSeats(fst).find((x) => x.nickname === o.nickname);
-            assert(s && Array.isArray(s.holeCards) && s.holeCards.length === 2, `O: after fold pending cannot see ${o.nickname} holeCards (${JSON.stringify(s && s.holeCards)})`);
+            assert(s && (s.holeCards === null || s.holeCards === undefined) && s.cardCount === 2, `O: after fold pending sees ${o.nickname} holeCards=${JSON.stringify(s && s.holeCards)} cardCount=${JSON.stringify(s && s.cardCount)}`);
           }
         }
         revealChecked = true;
@@ -1771,7 +1774,7 @@ async function scenarioQ_youHoleCards() {
     await b2.connect();
     const resumePQ = b2.waitState((m) => m.type === 'roomState' && m.hand && m.hand.commitment === commitmentQ && m.hand.phase !== 'done'
       && Array.isArray(youHoleOf(m)) && youHoleOf(m).length === 2, 10000, 'Q resume roomState');
-    b2.send({ type: 'resume', token: tokenQ });
+    b2.send({ type: 'guest', token: tokenQ });
     const resumedQ = await resumePQ;
     b2.token = tokenQ;
     eq(resumedQ.you && resumedQ.you.seat, beforeSeatQ, 'Q2: seat changed after resume');
@@ -1782,7 +1785,7 @@ async function scenarioQ_youHoleCards() {
     const liveClientsQ = [a, b2, c, d];
     console.log('Scenario Q2 resume you.holeCards PASS');
 
-    // 3. 该玩家弃牌后仍能看到自己2张，且按朋友局规则看到在局别人底牌。
+    // 3. 该玩家弃牌后仍能看到自己2张，但弃牌旁观看不到在局别人底牌（holeCards=null、cardCount=2）。
     let foldedQ = false;
     const startQ = Date.now();
     while (Date.now() - startQ < 70000) {
@@ -1795,12 +1798,13 @@ async function scenarioQ_youHoleCards() {
         foldedQ = true;
         const othersQ = [a, c, d];
         await b2.waitState((m) => m.hand && m.hand.commitment === commitmentQ && m.hand.phase !== 'done'
+          && occupiedSeats(m).some((x) => x.nickname === b2.nickname && x.folded === true)
           && Array.isArray(youHoleOf(m)) && youHoleOf(m).length === 2
           && JSON.stringify(youHoleOf(m)) === JSON.stringify(beforeHoleQ)
           && othersQ.every((o) => {
             const s = occupiedSeats(m).find((x) => x.nickname === o.nickname);
-            return s && Array.isArray(s.holeCards) && s.holeCards.length === 2;
-          }), 10000, 'Q fold sees others holeCards');
+            return s && s.holeCards === null && s.cardCount === 2;
+          }), 10000, 'Q fold cannot see others holeCards');
         {
           const fstQ = b2.state();
           assert(fstQ.hand && fstQ.hand.commitment === commitmentQ && fstQ.hand.phase !== 'done', 'Q3: hand finished before post-fold check');
@@ -1810,7 +1814,7 @@ async function scenarioQ_youHoleCards() {
           assert(ownFoldedQ.folded === true, `Q3: ${b2.nickname} seat folded !== true after fold (${JSON.stringify(ownFoldedQ)})`);
           for (const o of othersQ) {
             const s = occupiedSeats(fstQ).find((x) => x.nickname === o.nickname);
-            assert(s && Array.isArray(s.holeCards) && s.holeCards.length === 2, `Q3: after fold ${b2.nickname} cannot see ${o.nickname} holeCards (${JSON.stringify(s && s.holeCards)})`);
+            assert(s && s.holeCards === null && s.cardCount === 2, `Q3: after fold ${b2.nickname} can see ${o.nickname} holeCards (${JSON.stringify(s && s.holeCards)}, cardCount=${s && s.cardCount})`);
           }
         }
         break;
@@ -2156,6 +2160,104 @@ async function scenarioT_roomLifecycle() {
   }
 }
 
+async function scenarioU() {
+  const clients = [];
+  const pickHolder = (src) => {
+    if (!src || typeof src !== 'object') return null;
+    if (src.lastResult || Array.isArray(src.seats)) return src;
+    for (const k of ['state', 'data', 'message']) {
+      const r = pickHolder(src[k]);
+      if (r) return r;
+    }
+    return null;
+  };
+  const pickLastResult = (src) => {
+    const h = pickHolder(src);
+    return h && h.lastResult ? h.lastResult : null;
+  };
+  try {
+    const host = new Client('UHost');
+    await host.login();
+    const p2 = new Client('USecond');
+    await p2.login();
+    const p3 = new Client('UThird');
+    await p3.login();
+    clients.push(host, p2, p3);
+    await createAndJoin(host, [p2, p3], { smallBlind: 500, bigBlind: 1000, startChips: 100000 });
+    const nicknames = clients.map((c) => c.nickname);
+    await startHand(host, clients);
+    const folded = new Set();
+    const deadline = Date.now() + 60000;
+    while (Date.now() < deadline) {
+      if (folded.size >= 2) break;
+      const found = findActorClient(clients);
+      if (!found || !found.client) { await sleep(80); continue; }
+      const actor = found.client;
+      if (folded.has(actor)) { await sleep(80); continue; }
+      actor.send({ type: 'action', action: 'fold' });
+      folded.add(actor);
+      await sleep(80);
+    }
+    if (folded.size < 2) throw new Error('Scenario U fold timeout folded=' + folded.size);
+    const winner = clients.find((c) => !folded.has(c));
+    assert(winner, 'Scenario U winner missing');
+    const captured = new Map();
+    for (const c of clients) {
+      await c.waitState((m) => {
+        let finished = false;
+        try { finished = !!isFinishedState(m); } catch (e) { finished = false; }
+        const lr = pickLastResult(m);
+        if (finished || (lr && lr.showdown === false)) { captured.set(c, m); return true; }
+        return false;
+      }, 30000, 'U finished');
+    }
+    for (const c of clients) {
+      const src = captured.get(c) || c.state;
+      const lr = pickLastResult(src) || pickLastResult(c.state);
+      assert(lr, 'Scenario U lastResult missing for ' + c.nickname);
+      assert(lr.showdown === false, 'Scenario U showdown !== false for ' + c.nickname);
+      const holeKeys = Object.keys(lr.holeCardsByPlayer || {});
+      assert(holeKeys.includes(c.nickname), 'Scenario U holeCardsByPlayer missing own key for ' + c.nickname + ' keys=' + holeKeys.join(','));
+      assert(holeKeys.every((k) => k === c.nickname), 'Scenario U holeCardsByPlayer leaked other keys for ' + c.nickname + ' keys=' + holeKeys.join(','));
+      const handKeys = Object.keys(lr.handNamesByPlayer || {});
+      assert(handKeys.every((k) => k === c.nickname), 'Scenario U handNamesByPlayer leaked other keys for ' + c.nickname + ' keys=' + handKeys.join(','));
+      assert(!lr.showdownCards || Object.keys(lr.showdownCards).length === 0, 'Scenario U showdownCards not empty for ' + c.nickname);
+      const holder = pickHolder(src) || pickHolder(c.state);
+      let seats = null;
+      if (holder) {
+        try { seats = occupiedSeats(holder); } catch (e) { seats = null; }
+        if (!Array.isArray(seats) || !seats.length) seats = Array.isArray(holder.seats) ? holder.seats : null;
+      }
+      assert(Array.isArray(seats), 'Scenario U seats missing for ' + c.nickname);
+      for (const seat of seats) {
+        if (!seat || typeof seat !== 'object') continue;
+        const seatName = seat.nickname || seat.name || seat.playerName;
+        const isSelf = seat.isYou === true || seat.you === true || seat.self === true || seatName === c.nickname;
+        if (!isSelf) assert(seat.holeCards === null, 'Scenario U other seat holeCards !== null for ' + c.nickname + ' seat=' + seatName);
+      }
+    }
+    const requester = [...folded][0];
+    assert(requester, 'Scenario U requester missing');
+    requester.send({ type: 'history' });
+    const histMsg = await requester.waitMsg((m) => m && m.type === 'history', 30000, 'U history');
+    const rows = (histMsg && (histMsg.rows || histMsg.history || (histMsg.data && (histMsg.data.rows || histMsg.data.history)))) || [];
+    assert(Array.isArray(rows) && rows.length, 'Scenario U history rows missing');
+    const row = [...rows].reverse().find((r) => {
+      if (!r || typeof r !== 'object') return false;
+      const parts = Array.isArray(r.participants) ? r.participants.map((p) => (typeof p === 'string' ? p : (p && (p.nickname || p.name)))) : [];
+      const hasAll = nicknames.every((n) => parts.includes(n));
+      return hasAll || (r.pot > 0);
+    });
+    assert(row, 'Scenario U history row not found');
+    const histKeys = Object.keys(row.holeCardsByPlayer || {});
+    assert(histKeys.every((k) => k === requester.nickname), 'Scenario U history holeCardsByPlayer leaked other keys keys=' + histKeys.join(','));
+    if (histKeys.length) assert(histKeys.includes(requester.nickname), 'Scenario U history holeCardsByPlayer missing own key');
+    console.log('Scenario U PASS');
+  } finally {
+    await leaveAndClose(clients);
+  }
+}
+
 async function main() {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'poker-sim-'));
   const dbPath = path.join(tmpDir, 'sim.db');
@@ -2195,6 +2297,7 @@ async function main() {
   await scenarioR_defaults();
   await scenarioS_handNameBotStyle();
   await scenarioT_roomLifecycle();
+    await scenarioU();
     console.log('SIM_ALL_PASS');
   } finally {
     clearTimeout(overallTimer);
