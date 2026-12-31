@@ -362,9 +362,9 @@ async function scenarioA_B() {
     assert(lastResult, 'B: lastResult missing after hand');
     assert(doneState && isFinishedState(doneState), 'B: snapshot not in done phase');
     eq(stackSum(doneState), 300000, 'B: chip conservation');
-    assert(lastResult.seed !== undefined && lastResult.seed !== null && String(lastResult.seed).length > 0, 'B: lastResult.seed missing');
+  assert(!('seed' in lastResult),'B: private seed in result');
     assert(commitment && /^[0-9a-f]{64}$/.test(commitment), 'B: commitment missing during hand');
-    eq(sha256(lastResult.seed), commitment, 'B: sha256(seed) != commitment');
+  eq(lastResult.commitment,commitment,'B: commitment changed');
     // New protocol: lastResult.pot / perPlayerNet settlement fields.
     assert(lastResult.pot !== undefined && lastResult.pot !== null, 'B: lastResult.pot missing');
     assert(Number(lastResult.pot) > 0, `B: lastResult.pot not >0 (pot=${lastResult.pot})`);
@@ -2304,7 +2304,7 @@ async function main() {
     try { if (child && child.exitCode === null) child.kill('SIGTERM'); } catch {}
     await sleep(300);
     try { if (child && child.exitCode === null) child.kill('SIGKILL'); } catch {}
-    try { if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+  // Retain isolated run artifacts for review.
   }
 }
 

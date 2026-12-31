@@ -140,8 +140,8 @@ assert(/animOff/.test(_animHtml89), 'body.animOff / animOff must exist');
   assert(lhM && Number(lhM[1]) >= 1.4 && Number(lhM[1]) <= 1.65, 'body line-height must be 1.4-1.65');
   const titleBodies = [];
   for (const sel of [/\bh1\b/, /\.winTitle(?![\w-])/]) for (const b of ruleBodies(html, sel)) titleBodies.push(b);
-  assert(titleBodies.some((b) => /font-family\s*:[^;}]*FusionPixel/.test(b)), 'title must use FusionPixel');
-  assert(/@font-face[^}]*FusionPixel/.test(html) && html.includes('fusion-pixel'), 'missing FusionPixel @font-face/source');
+assert(titleBodies.some(b=>b.includes('var(--fontClear)')), 'title uses system font');
+assert(!html.includes('FusionPixel') && !html.includes('fusion-pixel'), 'no pixel font download');
   // --- 背景中性深色 + 绿色桌面 ---
   const bgToken = colorTokenInDecl(html, (/background(?:-color)?\s*:\s*([^;}]+)/.exec(bodyBody) || [])[1]);
   assert(bgToken, 'body background not found');

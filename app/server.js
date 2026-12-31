@@ -92,8 +92,15 @@ const stmtUpdateUser = db.prepare('UPDATE users SET hands=hands+?, net=net+?, bi
 const stmtInsertHistory = db.prepare('INSERT INTO hand_history(ts,room_code,summary) VALUES(?,?,?)');
 const stmtInsertChip = db.prepare('INSERT INTO chip_log(ts,room_code,nickname,amount,kind) VALUES(?,?,?,?,?)');
 
-const stmtHistoryRoom = db.prepare('SELECT summary FROM hand_history WHERE room_code=? ORDER BY id DESC LIMIT 20');
-const stmtHistoryGlobal = db.prepare('SELECT summary FROM hand_history ORDER BY id DESC LIMIT 20');
+db.exec(`CREATE TABLE IF NOT EXISTS hand_viewers (
+  hand_id INTEGER NOT NULL, guest TEXT NOT NULL, label TEXT NOT NULL,
+  PRIMARY KEY(guest,hand_id)
+);
+CREATE TRIGGER IF NOT EXISTS cleanup_viewers AFTER DELETE ON hand_history
+BEGIN DELETE FROM hand_viewers WHERE hand_id=OLD.id; END;`);
+const indexViewer = db.prepare('INSERT INTO hand_viewers VALUES(?,?,?)');
+const ownHistory = db.prepare(`SELECT h.summary,v.label FROM hand_viewers v
+  JOIN hand_history h ON h.id=v.hand_id WHERE v.guest=? ORDER BY v.hand_id DESC LIMIT 20`);
 try { db.exec('CREATE INDEX IF NOT EXISTS idx_hand_history_ts ON hand_history(ts)'); } catch (e) { try { logError('idx_hand_history_ts', e); } catch (_) { try { console.error(e); } catch (_) {} } }
 try { db.exec('CREATE INDEX IF NOT EXISTS idx_chip_log_ts ON chip_log(ts)'); } catch (e) { try { logError('idx_chip_log_ts', e); } catch (_) { try { console.error(e); } catch (_) {} } }
 function cleanupOldRecords() {
@@ -318,7 +325,7 @@ function sanitizeResultForViewer(result, viewerNick) {
     }
   }
   const allowed = (k) => k === viewerNick || publicSet.has(k);
-  const out = { ...result };
+  const {seed, ...out} = result;
   const filterMap = (map) => {
     if (!map || typeof map !== 'object') return map;
     const o = {};
@@ -577,7 +584,7 @@ function settleHand(room) {
   const result = st.result;
   room.handActive = false;
   room.deadlineTs = null;
-  const seed = room.handSeed;
+  const updates = [];
   const commitment = room.commitment;
   const participants = (st.players || []).map(p => p.id);
   const winnersSet = new Set();
@@ -592,11 +599,9 @@ function settleHand(room) {
     const netHand = (payouts[p.id] || 0) + (refunds[p.id] || 0) - (p.totalBet || 0);
     perPlayer[p.id] = netHand;
     const f = findSeatByNickname(room, p.id);
-    const isHuman = f && !f.seat.isBot;
-    if (isHuman) {
-      try { if (f && f.seat.guestId) stmtUpdateUser.run(1, netHand, winningPots[p.id] || 0, f.seat.guestId); } catch (_) {}
-    }
-    if (f) { f.seat.inHand = false; }
+    const owner = room.handOwners.get(p.id);
+    if (owner) updates.push([owner,p.id,netHand,winningPots[p.id] || 0]);
+    if (f) f.seat.inHand = false;
   }
   const showdownCards = {};
   if (result.showdown) {
@@ -622,7 +627,7 @@ function settleHand(room) {
     } catch (_) { handNamesByPlayer[name] = null; }
   }
   const summary = {
-    seed, commitment,
+    commitment,
     participants: participants.slice(),
     pot: st.pot || 0,
     winners: winners.slice(),
@@ -636,10 +641,22 @@ function settleHand(room) {
     holeCardsByPlayer, handNamesByPlayer,
     roomCode: room.code, ts: now(), smallBlind: room.smallBlind, bigBlind: room.bigBlind
   };
-  try { stmtInsertHistory.run(now(), room.code, JSON.stringify(summary)); } catch (_) {}
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    const id = stmtInsertHistory.run(now(), room.code, JSON.stringify(summary)).lastInsertRowid;
+    for (const [guest,label,net,won] of updates) {
+      stmtUpdateUser.run(1,net,won,guest);
+      indexViewer.run(id,guest,label);
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    logError('战绩写入失败',err);
+    sendNoticeRoom(room,'本手战绩未保存，牌桌筹码不受影响');
+  }
   room.lastResult = {
     showdown: !!result.showdown, pots: result.pots || [], payouts, refunds, hands: result.hands || {},
-    seed, commitment, board: (st.board || []).slice(), winners: winners.slice(),
+    commitment, board: (st.board || []).slice(), winners: winners.slice(),
     pot: st.pot || 0, perPlayerNet: perPlayer, participants: participants.slice(),
     showdownCards, holeCardsByPlayer, handNamesByPlayer
   };
@@ -683,11 +700,12 @@ function startHand(room) {
     s.inHand = true; s.folded = false; s.allIn = false; s.bet = 0; s.totalBet = 0; s.holeCards = null;
     return { id: s.nickname, stack: s.stack };
   });
+  room.handOwners = new Map(elig.map(i=>[room.seats[i].nickname,room.seats[i].guestId]));
   const dealerIndex = elig.indexOf(dealerSeat);
   const seed = crypto.randomBytes(32).toString('hex');
   const commitment = sha256Hex(seed);
   const state = createHand({ players, dealerIndex, smallBlind: room.smallBlind, bigBlind: room.bigBlind, seed });
-  room.handState = state; room.handSeed = seed; room.commitment = commitment;
+  room.handState = state; room.commitment = commitment;
   room.handActive = true; room.lastResult = null;
   room.turnSeq = room.turnSeq || 0;
   room._timerActor = null; room._timerSeq = null; room._afterDoneSeq = null; room._afterRunning = false;
@@ -1119,7 +1137,7 @@ function removeSeatFromRoom(room, seatIndex, clientToNotify) {
 }
 function generateRoomCode(exclude) {
   for (let tries = 0; tries < 1000; tries++) {
-    const code = String(100000 + Math.floor(Math.random() * 900000));
+    const code = String(crypto.randomInt(100000,1000000));
     pruneDestroyedCodes();
     if (!rooms.has(code) && code !== exclude && !destroyedCodes.has(code)) return code;
   }
@@ -1165,7 +1183,7 @@ server.on('upgrade', (req, socket, head) => {
   try {
     const url = (req.url || '/').split('?')[0];
     if (url !== '/' && url !== '/ws') { socket.destroy(); return; }
-    if (clients.size >= MAX_CLIENTS) { res.writeHead(503, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }); res.end('{"ok":false,"error":"too many clients"}'); if (req.socket) req.socket.destroy(); return; }
+    if (clients.size >= MAX_CLIENTS) return socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
     const key = req.headers['sec-websocket-key'];
     if (!key) { socket.destroy(); return; }
     const accept = crypto.createHash('sha1').update(key + GUID).digest('base64');
@@ -1320,7 +1338,14 @@ function kickOldClient(guestId, exceptClient) {
   }
 }
 function handleMessage(client, msg) {
-  const type = msg.type;
+  if(['joinRoom','createRoom'].includes(msg.type)){
+      const t=Date.now();
+      const attempts=client.roomAttempts=(client.roomAttempts||[]).filter(x=>t-x<10000);
+      if(attempts.length>=15)return sendError(client,'请稍后再试');
+      attempts.push(t);
+    }
+    const type = msg.type;
+  if (type==='ping') return wsSend(client,{type:'pong',at:now()});
   if (type === 'guest') { doGuest(client, msg); return; }
   if (type === 'login' || type === 'resume') { sendError(client, '页面已更新，请刷新后重试'); return; }
   if (!client.guestId) { sendError(client, '连接中，请稍候'); return; }
@@ -1475,10 +1500,11 @@ function doGuest(client, msg) {
   client.guestId = guestId;
   ensureGuestUser(guestId);
   const stats = userStats(guestId);
-  const payload = { type: 'guestOk', stats };
+  const payload = { type: 'guestOk', stats, at:now() };
   if (generated) payload.token = token;
   let foundRoom = null; let found = null;
   for (const room of rooms.values()) { const f = findSeatByGuestId(room, guestId); if (f) { foundRoom = room; found = f; break; } }
+  payload.restoring=!!found;
   if (found) {
     found.seat.client = client; found.seat.connected = true; client.roomCode = foundRoom.code; client.nickname = found.seat.nickname;
     cancelEmptyDestroy(foundRoom); touchRoom(foundRoom);
@@ -1489,15 +1515,13 @@ function doGuest(client, msg) {
     wsSend(client, payload);
   }
 }
-function doHistory(client, msg) {
-  let rows = [];
-  try {
-    let raw = [];
-    if (client.roomCode && rooms.has(client.roomCode)) raw = stmtHistoryRoom.all(client.roomCode);
-    if (!raw || raw.length === 0) raw = stmtHistoryGlobal.all();
-    rows = (raw || []).map(r => { try { const parsed = JSON.parse(r.summary); const vn = client && (client.nickname || client.nick || client.name || client.username || (client.user && (client.user.nickname || client.user.nick || client.user.name || client.user.username))); return sanitizeResultForViewer(parsed, vn); } catch (_) { return r.summary; } });
-  } catch (e) { sendError(client, errMsg(e)); return; }
-  wsSend(client, { type: 'history', rows });
+function doHistory(client) {
+  const rows = [];
+  for (const {summary,label} of ownHistory.all(client.guestId)) {
+    try { rows.push(sanitizeResultForViewer(JSON.parse(summary),label)); }
+    catch { log('跳过异常历史记录'); }
+  }
+  wsSend(client,{type:'history',rows});
 }
 function parseBlindParams(msg, isCreate) {
   let smallBlind = msg.smallBlind === undefined || msg.smallBlind === null ? 2500 : msg.smallBlind;
